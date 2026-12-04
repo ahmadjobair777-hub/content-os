@@ -7,12 +7,14 @@
 
 ## ফাইল
 - `index.html` — কাঠামো, CSP (script শুধু 'self'; inline script চলবে না)
-- `app.js` — পুরো অ্যাপ। ডেটা localStorage key `contentos_v1` (PIN চালু থাকলে AES-GCM এনক্রিপ্টেড `{enc:1,salt,iv,ct}`)। ডেটা মডেল v2: projects, plan, money, services, server, set, sec (গোপন চাবি, শুধু PIN থাকলে সেভ হয়)।
+- `app.js` — পুরো অ্যাপ। ডেটা localStorage key `contentos_v1` (PIN চালু থাকলে AES-GCM এনক্রিপ্টেড `{enc:1,salt,iv,ct}`)। ডেটা মডেল v2: projects, plan, money, services, server, set, ai (AI সহকারী: প্রোভাইডার, মডেল, উত্তরের ইতিহাস), sec (গোপন চাবি yt/gh/hook/fb/ai — শুধু PIN থাকলে সেভ হয়)।
+- AI: ব্রাউজার থেকে সরাসরি Gemini (ফ্রি, Google Search সহ), OpenRouter (ফ্রি মডেল, DeepSeek), Groq, DeepSeek, OpenAI, Anthropic বা যেকোনো OpenAI-মতো API। চাবি ছাড়া: প্রশ্ন কপি করে ChatGPT/DeepSeek/Gemini/Claude ওয়েব খোলে। AI-এর লেখা সবসময় `esc()` করে দেখাবে — কখনো raw HTML নয়।
+- `privacy.html` — Play Store-এর জন্য গোপনীয়তা নীতি।
 - `styles.css`, `sw.js` (network-first, শুধু নিজের সাইটের ফাইল ক্যাশ করে), `manifest.json` (id `./index.html` — কখনো বদলাবে না, নইলে ফোনে নতুন অ্যাপ হয়ে যাবে)।
 
 ## আপডেট করতে (প্রতিবার)
 1. বদল করো। UI বাংলাই থাকবে। `contentos_v1` key আর পুরনো ডেটা যেন না হারায় — দরকার হলে `migrate()`-এ যোগ করো।
-2. `sw.js`-এর `C` এক ধাপ বাড়াও (`contentos-v3` → `contentos-v4` …), নতুন ফাইল হলে `F`-এ যোগ করো। `app.js`-এর `VERSION` বাড়াও।
+2. `sw.js`-এর `C` এক ধাপ বাড়াও (এখন `contentos-v4` → পরের বার `contentos-v5` …), নতুন ফাইল হলে `F`-এ যোগ করো। `app.js`-এর `VERSION` বাড়াও।
 3. `node --check app.js sw.js`, আর Playwright দিয়ে একবার খুলে দেখো কোনো error নেই।
 4. `main`-এ commit + push। ১–২ মিনিটে সাইট আপডেট হয়; মালিক অ্যাপ বন্ধ করে আবার খুললে নতুনটা পাবে।
 

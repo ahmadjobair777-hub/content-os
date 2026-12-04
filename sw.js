@@ -1,6 +1,6 @@
 // Content OS service worker. Bump C on every app update (contentos-v3 → v4 …).
-const C = 'contentos-v3';
-const F = ['./', './index.html', './app.js', './styles.css', './manifest.json', './icon-192.png', './icon-512.png'];
+const C = 'contentos-v4';
+const F = ['./', './index.html', './app.js', './styles.css', './manifest.json', './icon-192.png', './icon-512.png', './privacy.html'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(F))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 // Network first, so updates arrive at once; cache only for offline.
