@@ -1,2 +1,4 @@
-{"name":"Content OS","short_name":"Content OS","start_url":"./index.html","scope":"./","display":"standalone","background_color":"#e9eaec","theme_color":"#ff4f00","lang":"bn",
-"icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
+{"name":"Content OS","short_name":"Content OS","id":"./index.html","start_url":"./index.html","scope":"./","display":"standalone","orientation":"portrait","background_color":"#ff4f00","theme_color":"#ff4f00","lang":"bn","dir":"ltr",
+"description":"সব YouTube চ্যানেল, Facebook পেজ আর অটোমেশন এক জায়গায়","categories":["productivity","business"],
+"icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}],
+"shortcuts":[{"name":"আজকের অটোমেশন","url":"./index.html#home"},{"name":"চ্যানেল","url":"./index.html#proj"},{"name":"হিসাব","url":"./index.html#money"}]}

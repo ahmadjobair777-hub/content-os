@@ -1,0 +1,629 @@
+'use strict';
+(() => {
+const VERSION = '৩.০';
+const KEY = 'contentos_v1';          // never change: owner's data lives here
+const LOCKKEY = 'contentos_lockout';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const bn = n => Number(n || 0).toLocaleString('bn-BD');
+const bnc = n => new Intl.NumberFormat('bn-BD', {notation: 'compact', maximumFractionDigits: 1}).format(+n || 0);
+const dstr = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const today = () => dstr(new Date());
+const month = () => today().slice(0, 7);
+const nid = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
+const te = new TextEncoder(), td = new TextDecoder();
+
+const COLORS = ['#ff4f00', '#1877f2', '#0f9d58', '#9334e6', '#e8710a', '#d93025', '#00897b', '#5f6368'];
+const CNAME = ['কমলা', 'নীল', 'সবুজ', 'বেগুনি', 'হলুদ-কমলা', 'লাল', 'টিল', 'ধূসর'];
+const AGENTS = {
+  claude: {name: 'Claude Code', url: 'https://claude.ai/code'},
+  anti: {name: 'Google Antigravity', url: ''},
+  other: {name: 'অন্য এজেন্ট', url: ''}
+};
+const RUN = {'': 'আজ শুরু হয়নি', start: 'চলছে', allow: 'অনুমতি দেওয়া হয়েছে', done: 'আজকের কাজ শেষ', fail: 'সমস্যা হয়েছে'};
+const ST = {idea: 'আইডিয়া', wait: 'অনুমতির অপেক্ষায়', ok: 'অনুমোদিত', done: 'পোস্ট হয়েছে', no: 'বাতিল'};
+const STEPS = [['s', 'স্ক্রিপ্ট'], ['v', 'ভয়েস'], ['m', 'ভিডিও'], ['t', 'থাম্বনেইল'], ['u', 'আপলোড']];
+const SETUP = [
+  ['yt', 'YouTube চ্যানেল বানানো'],
+  ['fb', 'Facebook পেজ বানানো'],
+  ['repo', 'GitHub-এ private রিপো + নির্দেশনা (PROJECT_BRIEF.md, CLAUDE.md)'],
+  ['vidiq', 'vidIQ-এ চ্যানেল আর পেজ যুক্ত করা'],
+  ['cmd', 'দৈনিক কমান্ড ঠিক করা (এই অ্যাপে)'],
+  ['first', 'প্রথম ভিডিও আপলোড হয়েছে'],
+  ['live', 'অ্যাপে লাইভ সংখ্যা চালু (YouTube চাবি / GitHub টোকেন)']
+];
+
+let db = null, cKey = null, cSalt = null, bound = false, filter = 'all', mMonth = month();
+
+/* ---------- data ---------- */
+function newProject(o = {}) {
+  const base = {id: nid(), name: '', niche: '', color: COLORS[0], lang: '',
+    yt: {handle: '', id: '', url: '', title: '', thumb: '', subs: 0, views: 0, videos: 0, last: [], upd: 0},
+    fb: {id: '', url: '', name: '', fol: 0, upd: 0},
+    agent: 'claude', agentUrl: '', repo: '', prompt: '', target: 1, times: '', note: '',
+    setup: {}, runs: {}, gh: null};
+  return {...base, ...o, yt: {...base.yt, ...(o.yt || {})}, fb: {...base.fb, ...(o.fb || {})}};
+}
+function untoldAtlas() {
+  return newProject({name: 'Untold Atlas', niche: 'ইতিহাস ও রহস্য ডকুমেন্টারি (ইংরেজি)', color: '#ff4f00', lang: 'English',
+    yt: {handle: '@untoldatlashistory-o2t', id: 'UCmpq7G8uPPwJKceiPcTGsjA', url: 'https://www.youtube.com/@untoldatlashistory-o2t'},
+    fb: {id: '1362465110292759', url: 'https://www.facebook.com/1362465110292759', name: 'Untold Atlas'},
+    agent: 'claude', repo: 'ahmadjobair777-hub/untold-atlas',
+    prompt: 'PROJECT_BRIEF.md পড়ো আর আজকের দৈনিক কাজ শুরু করো: চেকলিস্ট মেনে নতুন পর্ব বানাও, YouTube আর Facebook-এ আপলোড ও শিডিউল করো। আমার সাথে বাংলায় কথা বলো।',
+    target: 1, setup: {yt: 1, fb: 1, repo: 1, vidiq: 1, cmd: 1, first: 1}});
+}
+const emptySec = () => ({yt: '', gh: '', hook: '', fb: {}});
+function seed() {
+  return {v: 2, projects: [untoldAtlas()], services: [], plan: [], money: [],
+    server: {url: '', health: '/healthz', hooks: [], last: null}, set: {lockMin: 5}, sec: emptySec()};
+}
+function migrate(d) {
+  if (!d || d.sample || typeof d !== 'object') return seed();
+  if (d.v === 2) {
+    d.projects = (d.projects || []).map(p => newProject(p));
+    d.services ||= []; d.plan ||= []; d.money ||= [];
+    d.server = {url: '', health: '/healthz', hooks: [], last: null, ...(d.server || {})};
+    d.set = {lockMin: 5, ...(d.set || {})};
+    d.sec = {...emptySec(), ...(d.sec || {})}; d.sec.fb ||= {};
+    return d;
+  }
+  // v1 → v2
+  const projects = [], services = [];
+  for (const a of d.acc || []) {
+    if (a.type === 'cl') services.push({id: a.id, name: a.name, cost: 0, day: '', note: a.topic || ''});
+    else projects.push(newProject({id: a.id, name: a.name, niche: a.topic || '',
+      color: a.type === 'fb' ? '#1877f2' : '#ff4f00',
+      yt: a.type === 'yt' ? {url: a.link || '', subs: +a.fol || 0} : {},
+      fb: a.type === 'fb' ? {url: a.link || '', fol: +a.fol || 0, name: a.name} : {}}));
+  }
+  if (!projects.some(p => /untold atlas/i.test(p.name))) projects.unshift(untoldAtlas());
+  const plan = (d.plan || []).map(p => ({...p, proj: p.acc}));
+  const money = (d.money || []).map(m => ({...m, proj: m.acc || ''}));
+  return {v: 2, projects, services, plan, money, server: {url: '', health: '/healthz', hooks: [], last: null},
+    set: {lockMin: 5}, sec: emptySec()};
+}
+const proj = id => db.projects.find(p => p.id == id);
+const pname = id => (proj(id) || {}).name || 'সাধারণ';
+
+/* ---------- crypto (PIN) ---------- */
+function b64(buf) { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+const ub64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function deriveKey(pin, salt) {
+  const k = await crypto.subtle.importKey('raw', te.encode(pin), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256'}, k, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
+}
+const canCrypto = !!(window.crypto && crypto.subtle);
+
+/* ---------- storage ---------- */
+function readRaw() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
+let chain = Promise.resolve();
+function save() { chain = chain.then(persist).catch(() => toast('সেভ হয়নি — ফোনে জায়গা কম?')); return chain; }
+async function persist() {
+  if (!db) return;
+  if (cKey) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, cKey, te.encode(JSON.stringify(db)));
+    localStorage.setItem(KEY, JSON.stringify({enc: 1, v: 2, salt: b64(cSalt), iv: b64(iv), ct: b64(ct)}));
+  } else {
+    localStorage.setItem(KEY, JSON.stringify({...db, sec: emptySec()}));   // secrets are never stored without a PIN
+  }
+}
+
+/* ---------- lock screen ---------- */
+function lockout() { try { return JSON.parse(localStorage.getItem(LOCKKEY)) || {n: 0, until: 0}; } catch (e) { return {n: 0, until: 0}; } }
+function showLock(msg = '') {
+  $('lock').classList.add('on'); $('lockMsg').textContent = msg; $('pinIn').value = '';
+  setTimeout(() => $('pinIn').focus(), 50);
+}
+async function unlock(pin) {
+  const lo = lockout();
+  if (Date.now() < lo.until) { $('lockMsg').textContent = `অপেক্ষা করুন: ${bn(Math.ceil((lo.until - Date.now()) / 1000))} সেকেন্ড`; return; }
+  const raw = readRaw();
+  if (!raw || !raw.enc) { $('lock').classList.remove('on'); boot(); return; }
+  $('lockMsg').textContent = 'খোলা হচ্ছে…';
+  try {
+    const salt = ub64(raw.salt), key = await deriveKey(pin, salt);
+    const pt = await crypto.subtle.decrypt({name: 'AES-GCM', iv: ub64(raw.iv)}, key, ub64(raw.ct));
+    db = migrate(JSON.parse(td.decode(pt))); cKey = key; cSalt = salt;
+    localStorage.removeItem(LOCKKEY);
+    $('lock').classList.remove('on'); start();
+  } catch (e) {
+    const n = lo.n + 1, wait = n >= 5 ? Math.min(300, 30 * (n - 4)) : 0;
+    localStorage.setItem(LOCKKEY, JSON.stringify({n, until: Date.now() + wait * 1000}));
+    $('lockMsg').textContent = wait ? `ভুল PIN। ${bn(wait)} সেকেন্ড পরে আবার চেষ্টা করুন।` : `ভুল PIN (${bn(n)} বার)`;
+    $('pinIn').value = '';
+  }
+}
+async function lockNow() {
+  if (!cKey) return;
+  await chain; db = null; cKey = null; cSalt = null;
+  if ($('dlg').open) $('dlg').close();
+  document.querySelectorAll('main section').forEach(s => s.innerHTML = '');
+  showLock();
+}
+let hiddenAt = 0, lockMin = 5;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); if (db) lockMin = +db.set.lockMin || 5; }
+  else if (cKey && hiddenAt && Date.now() - hiddenAt > lockMin * 60000) lockNow();
+});
+
+/* ---------- helpers ---------- */
+function toast(t, ms = 1800) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), ms); }
+async function copy(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {
+    const ta = document.createElement('textarea'); ta.value = t; document.body.append(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (_) {} ta.remove(); return ok;
+  }
+}
+function safeUrl(u) { try { const x = new URL(String(u).trim()); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; } }
+function ago(ts) {
+  if (!ts) return 'কখনো না';
+  const s = (Date.now() - new Date(ts).getTime()) / 1000;
+  if (s < 90) return 'এইমাত্র';
+  if (s < 3600) return bn(Math.round(s / 60)) + ' মিনিট আগে';
+  if (s < 86400) return bn(Math.round(s / 3600)) + ' ঘণ্টা আগে';
+  return bn(Math.round(s / 86400)) + ' দিন আগে';
+}
+async function getJSON(url, opt = {}) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
+  try {
+    const r = await fetch(url, {...opt, signal: c.signal, cache: 'no-store', credentials: 'omit'});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && (j.error.message || j.error)) || j.message || ('HTTP ' + r.status));
+    return j;
+  } catch (e) { throw new Error(e.name === 'AbortError' ? 'সময় শেষ (নেট ধীর?)' : e.message); }
+  finally { clearTimeout(t); }
+}
+const initials = n => (String(n || '?').trim()[0] || '?').toUpperCase();
+const avatar = p => `<span class="av" style="--pc:${esc(p.color)}">${p.yt.thumb ? `<img src="${esc(p.yt.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initials(p.name))}</span>`;
+const runOf = (p, d = today()) => (p.runs[d] || {}).st || '';
+const ytLink = p => safeUrl(p.yt.url) || (p.yt.handle ? 'https://www.youtube.com/' + encodeURIComponent(p.yt.handle).replace('%40', '@') : p.yt.id ? 'https://www.youtube.com/channel/' + encodeURIComponent(p.yt.id) : '');
+const fbLink = p => safeUrl(p.fb.url) || (p.fb.id ? 'https://www.facebook.com/' + encodeURIComponent(p.fb.id) : '');
+const repoOk = r => /^[\w.-]+\/[\w.-]+$/.test(r || '');
+const agentUrl = p => p.agent === 'claude' ? AGENTS.claude.url : safeUrl(p.agentUrl);
+function lastDays(n) { const a = []; for (let i = n - 1; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); a.push(dstr(d)); } return a; }
+function streak(p) { let s = 0; const d = new Date(); if (runOf(p) !== 'done') d.setDate(d.getDate() - 1); while (runOf(p, dstr(d)) === 'done') { s++; d.setDate(d.getDate() - 1); } return s; }
+
+/* ---------- live data (free APIs) ---------- */
+async function ytRefresh(p) {
+  const key = db.sec.yt; if (!key || !(p.yt.id || p.yt.handle)) return false;
+  const q = p.yt.id ? 'id=' + encodeURIComponent(p.yt.id) : 'forHandle=' + encodeURIComponent(p.yt.handle);
+  const base = 'https://www.googleapis.com/youtube/v3/';
+  const r = await getJSON(`${base}channels?part=snippet,statistics,contentDetails&${q}&key=${encodeURIComponent(key)}`);
+  const c = (r.items || [])[0]; if (!c) throw new Error('YouTube চ্যানেল পাওয়া যায়নি');
+  Object.assign(p.yt, {id: c.id, title: c.snippet.title, thumb: (c.snippet.thumbnails.default || {}).url || '',
+    subs: +c.statistics.subscriberCount || 0, views: +c.statistics.viewCount || 0, videos: +c.statistics.videoCount || 0});
+  const up = c.contentDetails.relatedPlaylists.uploads;
+  const pl = await getJSON(`${base}playlistItems?part=contentDetails&maxResults=5&playlistId=${encodeURIComponent(up)}&key=${encodeURIComponent(key)}`);
+  const ids = (pl.items || []).map(i => i.contentDetails.videoId).join(',');
+  if (ids) {
+    const v = await getJSON(`${base}videos?part=snippet,statistics&id=${ids}&key=${encodeURIComponent(key)}`);
+    p.yt.last = (v.items || []).map(x => ({id: x.id, title: x.snippet.title, date: x.snippet.publishedAt,
+      thumb: ((x.snippet.thumbnails || {}).medium || {}).url || '', views: +x.statistics.viewCount || 0, likes: +x.statistics.likeCount || 0}));
+  } else p.yt.last = [];
+  p.yt.upd = Date.now(); return true;
+}
+async function ghRefresh(p) {
+  if (!db.sec.gh || !repoOk(p.repo)) return false;
+  const r = await getJSON(`https://api.github.com/repos/${p.repo}/commits?per_page=5`,
+    {headers: {Authorization: 'Bearer ' + db.sec.gh, Accept: 'application/vnd.github+json'}});
+  p.gh = {upd: Date.now(), c: r.map(x => ({m: x.commit.message.split('\n')[0].slice(0, 120), t: x.commit.author.date}))};
+  return true;
+}
+async function fbRefresh(p) {
+  const tok = db.sec.fb[p.id]; if (!tok || !p.fb.id) return false;
+  const r = await getJSON(`https://graph.facebook.com/v21.0/${encodeURIComponent(p.fb.id)}?fields=name,followers_count,fan_count&access_token=${encodeURIComponent(tok)}`);
+  Object.assign(p.fb, {name: r.name || p.fb.name, fol: +(r.followers_count ?? r.fan_count) || 0, upd: Date.now()});
+  return true;
+}
+async function refreshProject(p, quiet) {
+  const errs = []; let any = false;
+  for (const [n, f] of [['YouTube', ytRefresh], ['GitHub', ghRefresh], ['Facebook', fbRefresh]]) {
+    try { if (await f(p)) any = true; } catch (e) { errs.push(n + ': ' + e.message); }
+  }
+  if (!quiet) toast(errs.length ? errs.join(' · ') : any ? p.name + ' আপডেট হয়েছে' : 'আগে "আরো → সংযোগ"-এ চাবি বসান', errs.length ? 4500 : 1800);
+  return {errs, any};
+}
+let refreshing = false;
+async function refreshAll(quiet) {
+  if (refreshing || !db) return; refreshing = true; $('bRefreshAll').disabled = true;
+  let n = 0, e = 0;
+  for (const p of db.projects) { const r = await refreshProject(p, true); if (r.any) n++; e += r.errs.length; }
+  refreshing = false; $('bRefreshAll').disabled = false;
+  if (db) { save(); render(); }
+  if (!quiet) toast(e ? `${bn(n)}টা আপডেট, ${bn(e)}টা সমস্যা (চ্যানেল পাতায় দেখুন)` : n ? 'সব সংখ্যা আপডেট হয়েছে' : 'আগে "আরো → সংযোগ"-এ চাবি বসান', 3000);
+}
+
+/* ---------- views ---------- */
+function header() {
+  const ps = db.projects, done = ps.filter(p => runOf(p) === 'done').length;
+  const fol = ps.reduce((s, p) => s + (+p.yt.subs || 0) + (+p.fb.fol || 0), 0);
+  const bal = db.money.filter(m => (m.date || '').startsWith(month())).reduce((s, m) => s + (m.kind === 'in' ? +m.amt : -m.amt), 0);
+  $('rDone').textContent = bn(done) + '/' + bn(ps.length); $('rCh').textContent = bn(ps.length);
+  $('rFol').textContent = bnc(fol); $('rBal').textContent = bnc(bal);
+  $('bLock').classList.toggle('hide', !cKey);
+}
+function runButtons(p) {
+  const st = runOf(p), id = p.id;
+  if (st === '' ) return `<button class="acc big" data-a="runStart" data-id="${id}">▶ আজ শুরু করো</button>`;
+  if (st === 'fail') return `<button class="acc big" data-a="runStart" data-id="${id}">▶ আবার শুরু করো</button><button class="sm ghost" data-a="runSet" data-st="" data-id="${id}">রিসেট</button>`;
+  if (st === 'start') return `<button class="ok big" data-a="runSet" data-st="allow" data-id="${id}">✓ অনুমতি দিয়েছি</button><button class="sm ghost" data-a="runCopy" data-id="${id}">কমান্ড কপি</button><button class="sm ghost" data-a="runOpen" data-id="${id}">এজেন্ট খুলুন</button><button class="sm no" data-a="runSet" data-st="fail" data-id="${id}">সমস্যা</button>`;
+  if (st === 'allow') return `<button class="ok big" data-a="runSet" data-st="done" data-id="${id}">✓ আপলোড হয়েছে</button><button class="sm ghost" data-a="runOpen" data-id="${id}">এজেন্ট খুলুন</button><button class="sm no" data-a="runSet" data-st="fail" data-id="${id}">সমস্যা</button>`;
+  return `<span class="mut grow">আজকের কাজ শেষ ✓ ${streak(p) > 1 ? '· টানা ' + bn(streak(p)) + ' দিন 🔥' : ''}</span><button class="sm ghost" data-a="runSet" data-st="start" data-id="${id}">ফিরিয়ে নিন</button>`;
+}
+function ghLine(p) {
+  if (!p.gh || !p.gh.c || !p.gh.c.length) return '';
+  const c = p.gh.c[0], isToday = dstr(new Date(c.t)) === today();
+  return `<div class="gh">${isToday ? '🟢 আজ কাজ হয়েছে' : '⚪ শেষ কাজ'}: ${esc(c.m)} · ${ago(c.t)}</div>`;
+}
+function homeCard(p) {
+  const st = runOf(p);
+  const dots = lastDays(7).map(d => `<i class="${runOf(p, d)}" title="${d}"></i>`).join('');
+  return `<div class="card proj" style="--pc:${esc(p.color)}">
+  <div class="row">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><div class="mut small">${esc(p.niche || '')} · ${esc((AGENTS[p.agent] || AGENTS.other).name)}</div></div><span class="pill ${st}">${RUN[st]}</span></div>
+  <div class="stats"><div><b class="num">${bnc(p.yt.subs)}</b><span>YouTube</span></div><div><b class="num">${bnc(p.fb.fol)}</b><span>Facebook</span></div><div><b class="num">${bnc(p.yt.views)}</b><span>মোট ভিউ</span></div></div>
+  ${ghLine(p)}
+  <div class="row" style="margin:6px 0 10px"><span class="mut small">শেষ ৭ দিন</span><div class="dots">${dots}</div></div>
+  <div class="row">${runButtons(p)}</div></div>`;
+}
+function renderHome() {
+  const ps = db.projects, wait = db.plan.filter(p => p.st === 'wait');
+  const left = ps.filter(p => runOf(p) !== 'done').length;
+  $('home').innerHTML = `<h2><span class="grow">আজকের অটোমেশন</span></h2>
+  ${ps.length ? `<div class="note ${left ? '' : 'ok'}">${left ? `আজ <b>${bn(left)}টা</b> চ্যানেলের কাজ বাকি। "আজ শুরু করো" চাপলে কমান্ড কপি হবে আর এজেন্ট খুলবে — সেখানে পেস্ট করে পাঠান, তারপর অনুমতি দিন।` : 'আজকের সব চ্যানেলের কাজ শেষ 🎉'}</div>` : ''}
+  ${ps.length ? ps.map(homeCard).join('') : `<div class="card empty">এখনো কোনো চ্যানেল নেই<br><button class="acc" style="margin-top:10px" data-a="projNew">+ প্রথম চ্যানেল যোগ করুন</button></div>`}
+  <h2 style="margin-top:18px">অনুমতির অপেক্ষায় (প্ল্যান)</h2>
+  ${wait.length ? wait.map(planCard).join('') : '<div class="card empty">কিছু অপেক্ষায় নেই</div>'}`;
+}
+function vidList(p) {
+  if (!p.yt.last || !p.yt.last.length) return '';
+  return `<div class="vids">${p.yt.last.map(v => `<a class="vid" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener noreferrer">
+   <img src="${esc(v.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer"><div><b>${esc(v.title)}</b><div class="mut small"><span class="num">${bnc(v.views)}</span> ভিউ · ${ago(v.date)}</div></div></a>`).join('')}</div>`;
+}
+function projCard(p) {
+  const sd = SETUP.filter(([k]) => p.setup[k]).length, yl = ytLink(p), fl = fbLink(p);
+  return `<div class="card proj" style="--pc:${esc(p.color)}">
+  <div class="row">${avatar(p)}<div class="grow"><b style="font-size:17px">${esc(p.name)}</b><div class="mut small">${esc(p.niche || 'টপিক ঠিক করা হয়নি')}${p.lang ? ' · ' + esc(p.lang) : ''}</div></div>
+   <button class="sm ghost" data-a="projEdit" data-id="${p.id}">এডিট</button></div>
+  <div class="stats"><div><b class="num">${bn(p.yt.subs)}</b><span>সাবস্ক্রাইবার</span></div><div><b class="num">${bnc(p.yt.views)}</b><span>মোট ভিউ</span></div><div><b class="num">${bn(p.fb.fol)}</b><span>FB ফলোয়ার</span></div></div>
+  <div class="mut small">YouTube আপডেট: ${ago(p.yt.upd)} · Facebook: ${ago(p.fb.upd)} · ভিডিও ${bn(p.yt.videos)}টা</div>
+  ${vidList(p)}
+  ${ghLine(p)}
+  <details><summary>সেটআপ চেকলিস্ট (${bn(sd)}/${bn(SETUP.length)})</summary>
+   <div class="bar" style="margin:4px 0 6px"><i style="width:${sd / SETUP.length * 100}%"></i></div>
+   ${SETUP.map(([k, v]) => `<label class="chk"><input type="checkbox" data-a="setup" data-k="${k}" data-id="${p.id}" ${p.setup[k] ? 'checked' : ''}><span>${v}</span></label>`).join('')}
+  </details>
+  <div class="row" style="margin-top:10px">
+   <button class="sm acc" data-a="projRefresh" data-id="${p.id}">↻ সংখ্যা আপডেট</button>
+   ${yl ? `<a class="btn sm ghost" href="${esc(yl)}" target="_blank" rel="noopener noreferrer">YouTube</a>` : ''}
+   ${fl ? `<a class="btn sm ghost" href="${esc(fl)}" target="_blank" rel="noopener noreferrer">Facebook</a>` : ''}
+   ${repoOk(p.repo) ? `<a class="btn sm ghost" href="https://github.com/${esc(p.repo)}" target="_blank" rel="noopener noreferrer">GitHub</a>` : ''}
+   <button class="sm ghost" data-a="setupCmd" data-id="${p.id}">নতুন সেটআপ কমান্ড</button>
+   <button class="sm no" data-a="projDel" data-id="${p.id}">মুছুন</button>
+  </div></div>`;
+}
+function renderProj() {
+  $('proj').innerHTML = `<h2><span class="grow">চ্যানেল ও পেজ</span><button class="sm acc" data-a="projNew">+ নতুন চ্যানেল</button></h2>
+  <div class="note">প্রতিটা "চ্যানেল" মানে একটা ব্র্যান্ড: তার YouTube চ্যানেল + Facebook পেজ + অটোমেশন এজেন্ট একসাথে। নতুন চ্যানেল যোগ করে "নতুন সেটআপ কমান্ড" কপি করে Claude-এর নতুন চ্যাটে দিলে Claude পুরো অটোমেশন বানিয়ে দেবে।</div>
+  ${db.projects.length ? db.projects.map(projCard).join('') : '<div class="card empty">এখনো কোনো চ্যানেল নেই</div>'}`;
+}
+function planCard(p) {
+  const b = [], id = p.id;
+  if (p.st === 'idea') b.push(`<button class="sm" data-a="pSt" data-st="wait" data-id="${id}">অনুমতির জন্য পাঠান</button>`);
+  if (p.st === 'wait') b.push(`<button class="sm ok" data-a="pSt" data-st="ok" data-id="${id}">অনুমতি দিন</button><button class="sm no" data-a="pSt" data-st="no" data-id="${id}">বাতিল</button>`);
+  if (p.st === 'ok') b.push(`<button class="sm" data-a="pSt" data-st="done" data-id="${id}">পোস্ট হয়েছে</button>`);
+  b.push(`<button class="sm ghost" data-a="pDel" data-id="${id}">মুছুন</button>`);
+  const sp = p.steps || {}, done = STEPS.filter(([k]) => sp[k]).length, pr = proj(p.proj);
+  return `<div class="card proj" style="--pc:${esc(pr ? pr.color : '#888')}"><div class="row"><b class="grow">${esc(p.title)}</b><span class="tag">${ST[p.st] || ''}</span></div>
+  <div class="mut">${esc(pname(p.proj))} · <span class="num">${esc(p.date)}</span> · কাজ ${bn(done)}/${bn(STEPS.length)}</div>
+  <div class="bar" style="margin:8px 0"><i style="width:${done / STEPS.length * 100}%"></i></div>
+  <div class="row">${STEPS.map(([k, v]) => `<button class="sm ${sp[k] ? 'ok' : 'ghost'}" data-a="pStep" data-k="${k}" data-id="${id}">${sp[k] ? '✓ ' : ''}${v}</button>`).join('')}</div>
+  <details style="margin-top:6px"><summary>স্ক্রিপ্ট ${p.script ? '(লেখা আছে)' : '(খালি)'}</summary>
+  <form data-form="script" data-id="${id}"><textarea name="t" style="min-height:160px" placeholder="এখানে ভিডিওর স্ক্রিপ্ট লিখুন বা পেস্ট করুন">${esc(p.script || '')}</textarea><button class="sm">স্ক্রিপ্ট সেভ</button></form></details>
+  <div class="row" style="margin-top:8px">${b.join('')}</div></div>`;
+}
+const projOpts = (sel, general) => (general ? `<option value="">সাধারণ</option>` : '') + db.projects.map(p => `<option value="${p.id}" ${p.id == sel ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+function renderPlan() {
+  const pl = db.plan.filter(p => filter === 'all' || p.st === filter).sort((a, b) => String(b.date).localeCompare(a.date));
+  $('plan').innerHTML = `<h2>ভিডিও প্ল্যান ও অনুমতি</h2>
+  <div class="card"><form data-form="plan">
+   <input name="title" placeholder="ভিডিওর টপিক / টাইটেল" required maxlength="200">
+   <div class="two"><select name="proj">${projOpts() || '<option value="">আগে চ্যানেল যোগ করুন</option>'}</select><input name="date" type="date" value="${today()}"></div>
+   <button class="acc">+ প্ল্যানে যোগ করুন</button></form></div>
+  <div class="row" style="margin-bottom:10px">${[['all', 'সব'], ...Object.entries(ST)].map(([k, v]) => `<button class="sm ${filter === k ? 'acc' : 'ghost'}" data-a="filter" data-f="${k}">${v}</button>`).join('')}</div>
+  ${pl.length ? pl.map(planCard).join('') : '<div class="card empty">এখানে কিছু নেই</div>'}`;
+}
+function renderMoney() {
+  const ms = db.money.filter(m => (m.date || '').startsWith(mMonth));
+  const ti = ms.filter(m => m.kind === 'in').reduce((s, m) => s + +m.amt, 0), to = ms.filter(m => m.kind === 'out').reduce((s, m) => s + +m.amt, 0), mx = Math.max(ti, to, 1);
+  const by = {}; ms.forEach(m => { const k = m.proj || ''; by[k] = (by[k] || 0) + (m.kind === 'in' ? +m.amt : -m.amt); });
+  const sub = db.services.reduce((s, x) => s + (+x.cost || 0), 0);
+  const list = [...ms].sort((a, b) => String(b.date).localeCompare(a.date) || b.id - a.id);
+  $('money').innerHTML = `<h2><span class="grow">হিসাব-কিতাব</span><input type="month" data-a="mMonth" value="${mMonth}" style="width:auto;min-height:38px;padding:4px 8px"></h2>
+  <div class="card"><div class="row"><span class="grow">আয়</span><b class="num" style="color:var(--ok)">৳${bn(ti)}</b></div><div class="bar"><i style="width:${ti / mx * 100}%;background:var(--ok)"></i></div>
+   <div class="row" style="margin-top:8px"><span class="grow">খরচ</span><b class="num" style="color:var(--bad)">৳${bn(to)}</b></div><div class="bar"><i style="width:${to / mx * 100}%;background:var(--bad)"></i></div>
+   <div class="row" style="margin-top:10px"><b class="grow">লাভ</b><b class="num">৳${bn(ti - to)}</b></div>
+   ${Object.keys(by).length ? `<h3>চ্যানেল অনুযায়ী</h3>${Object.entries(by).map(([k, v]) => `<div class="row mut"><span class="grow">${esc(pname(k))}</span><span class="num" style="color:${v >= 0 ? 'var(--ok)' : 'var(--bad)'}">৳${bn(v)}</span></div>`).join('')}` : ''}</div>
+  <div class="card"><form data-form="money">
+   <div class="two"><select name="kind"><option value="in">আয়</option><option value="out">খরচ</option></select><input name="amt" type="number" inputmode="decimal" min="0" step="any" placeholder="টাকা (৳)" required></div>
+   <div class="two"><select name="proj">${projOpts('', true)}</select><input name="note" placeholder="কী বাবদ" maxlength="120"></div>
+   <input name="date" type="date" value="${today()}">
+   <button class="acc">+ হিসাবে যোগ করুন</button></form></div>
+  ${list.length ? list.map(m => `<div class="card row"><div class="grow"><b>${esc(m.note || (m.kind === 'in' ? 'আয়' : 'খরচ'))}</b><div class="mut">${esc(pname(m.proj))} · <span class="num">${esc(m.date)}</span></div></div>
+   <b class="num" style="color:${m.kind === 'in' ? 'var(--ok)' : 'var(--bad)'}">${m.kind === 'in' ? '+' : '−'}৳${bn(m.amt)}</b><button class="sm ghost" data-a="mDel" data-id="${m.id}">মুছুন</button></div>`).join('') : '<div class="card empty">এই মাসে কোনো হিসাব নেই</div>'}
+  <h2 style="margin-top:18px">মাসিক সাবস্ক্রিপশন</h2>
+  <div class="card"><div class="row"><span class="grow mut">মোট মাসিক খরচ</span><b class="num">৳${bn(sub)}</b></div>
+   ${db.services.map(s => `<div class="row" style="border-top:1px solid var(--line);padding-top:8px;margin-top:8px"><div class="grow"><b>${esc(s.name)}</b><div class="mut small">${s.day ? 'প্রতি মাসের ' + bn(s.day) + ' তারিখ' : ''} ${esc(s.note || '')}</div></div><span class="num">৳${bn(s.cost)}</span><button class="sm ghost" data-a="sDel" data-id="${s.id}">মুছুন</button></div>`).join('')}
+   <form data-form="service" style="margin-top:10px"><div class="two"><input name="name" placeholder="নাম (যেমন Claude Pro)" required maxlength="60"><input name="cost" type="number" inputmode="decimal" min="0" placeholder="মাসিক ৳"></div>
+   <div class="two"><input name="day" type="number" min="1" max="31" placeholder="বিল তারিখ (১–৩১)"><button class="ghost">+ যোগ করুন</button></div></form></div>`;
+}
+function renderMore() {
+  const s = db.server, hasPin = !!cKey, sec = db.sec;
+  const keyRow = (k, label, ph) => `<label>${label}<div class="two"><input type="password" autocomplete="off" data-sec="${k}" placeholder="${sec[k] ? '•••••• (বসানো আছে)' : ph}" ${hasPin ? '' : 'disabled'}><button class="ghost" data-a="secSave" data-k="${k}" ${hasPin ? '' : 'disabled'}>${sec[k] ? 'বদলান' : 'সেভ'}</button></div></label>`;
+  $('more').innerHTML = `<h2>আরো</h2>
+  <div class="card"><b>🔒 নিরাপত্তা</b>
+   ${hasPin ? `<div class="note ok">PIN চালু আছে। সব তথ্য ফোনে এনক্রিপ্ট (তালাবদ্ধ) করে রাখা। অ্যাপ ${bn(db.set.lockMin)} মিনিট বন্ধ থাকলে নিজে লক হবে।</div>
+    <div class="two"><label>নিজে লক হবে<select data-a="lockMin">${[1, 5, 15, 60].map(m => `<option value="${m}" ${db.set.lockMin == m ? 'selected' : ''}>${bn(m)} মিনিট পরে</option>`).join('')}</select></label>
+    <label>&nbsp;<button class="ghost" data-a="lockNow">এখনই লক করুন</button></label></div>
+    <form data-form="pin" style="margin-top:8px"><div class="two"><input name="pin" type="password" inputmode="numeric" maxlength="8" placeholder="নতুন PIN" autocomplete="new-password"><button class="ghost">PIN বদলান</button></div></form>
+    <button class="sm no" style="margin-top:8px" data-a="pinOff">PIN বন্ধ করুন</button>`
+   : `<div class="note bad">PIN চালু নেই। ফোন অন্য কেউ হাতে নিলে সব দেখতে পারবে, আর গোপন চাবি (API key/টোকেন) রাখা যাবে না।</div>
+    ${canCrypto ? `<form data-form="pin"><div class="two"><input name="pin" type="password" inputmode="numeric" maxlength="8" placeholder="৪–৮ সংখ্যার PIN" autocomplete="new-password" required><button class="acc">PIN চালু করুন</button></div></form>
+    <p class="mut small">PIN কাগজে লিখে রাখুন। PIN ভুলে গেলে তথ্য ফেরত পাওয়ার উপায় নেই — তাই নিচে থেকে ব্যাকআপ ফাইলও রাখুন।</p>` : '<p class="mut">এই ব্রাউজারে এনক্রিপশন চলে না।</p>'}`}
+  </div>
+  <div class="card"><b>🔑 সংযোগ (লাইভ সংখ্যার জন্য, ফ্রি)</b>
+   <p class="mut small">চাবিগুলো শুধু এই ফোনে, এনক্রিপ্ট করে থাকে। GitHub বা কোথাও যায় না।${hasPin ? '' : ' আগে উপরে PIN চালু করুন।'}</p>
+   ${keyRow('yt', 'YouTube Data API key — সব চ্যানেলের সাবস্ক্রাইবার, ভিউ, নতুন ভিডিও', 'AIza…')}
+   ${keyRow('gh', 'GitHub টোকেন (শুধু পড়ার) — এজেন্ট আজ কী কাজ করল', 'github_pat_…')}
+   <details><summary>কীভাবে বানাবেন (ধাপে ধাপে)</summary>
+    <b>YouTube চাবি</b><ol class="steps"><li><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">এই লিংক</a> খুলুন → Gmail দিয়ে লগইন → প্রজেক্ট বানাতে বললে নাম দিন <code>content-os</code>।</li>
+     <li><b>Enable</b> চাপুন।</li><li>বাঁদিকের মেনু → <b>Credentials</b> → <b>Create credentials</b> → <b>API key</b>।</li>
+     <li>চাবিটা চাপুন → <b>Application restrictions</b>: <b>Websites</b> → যোগ করুন <code>https://ahmadjobair777-hub.github.io/*</code></li>
+     <li><b>API restrictions</b>: <b>Restrict key</b> → YouTube Data API v3 → <b>Save</b>।</li><li>চাবি কপি করে উপরের ঘরে বসান। ফ্রি — দিনে ১০,০০০ ইউনিট, আমাদের লাগে খুব কম।</li></ol>
+    <b>GitHub টোকেন</b><ol class="steps"><li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">এই লিংক</a> খুলুন।</li>
+     <li>নাম: <code>content-os</code>, Expiration: ১ বছর।</li><li>Repository access: <b>Only select repositories</b> → সব চ্যানেলের রিপো বেছে নিন।</li>
+     <li>Permissions → Repository → <b>Contents: Read-only</b>। আর কিছু না।</li><li><b>Generate token</b> → কপি করে উপরে বসান।</li></ol>
+    <b>Facebook (ঐচ্ছিক)</b><p class="mut small">পেজের ফলোয়ার নিজে আনতে পেজ টোকেন লাগে (চ্যানেল → এডিট-এ বসে)। বানানো একটু জটিল — Claude-কে বলুন "Content OS-এর জন্য Facebook পেজ টোকেন বানাতে সাহায্য করো"। না দিলেও চলে; ফলোয়ার হাতে লিখতে পারবেন।</p>
+   </details>
+  </div>
+  <div class="card"><b>📱 সার্ভার ফোন (Realme GT2 Pro)</b>
+   <p class="mut small">সার্ভার ফোনে n8n বা অন্য সার্ভার চললে এখান থেকে দেখা যাবে সেটা চালু কিনা, আর এক চাপে কাজ (ওয়ার্কফ্লো) চালানো যাবে। ঠিকানা অবশ্যই <code>https://</code> হতে হবে (ফ্রি: Cloudflare Tunnel বা Tailscale Funnel)।</p>
+   <form data-form="server"><input name="url" type="url" placeholder="https://আপনার-সার্ভার-ঠিকানা" value="${esc(s.url)}">
+    <div class="two"><input name="health" placeholder="চেক পাথ, যেমন /healthz" value="${esc(s.health)}"><button class="ghost">সেভ</button></div></form>
+   <div class="row" style="margin-top:8px"><span class="light ${s.last ? (s.last.ok ? 'on' : 'off') : ''}"></span><span class="grow mut small">${s.last ? (s.last.ok ? `চালু · ${bn(s.last.ms)} ms` : 'সাড়া নেই') + ' · ' + ago(s.last.t) : 'এখনো চেক হয়নি'}</span><button class="sm acc" data-a="srvCheck" ${s.url ? '' : 'disabled'}>চেক করুন</button></div>
+   <h3>এক চাপে কাজ (webhook)</h3>
+   ${s.hooks.map(h => `<div class="row" style="margin-bottom:6px"><b class="grow">${esc(h.name)}</b><span class="mut small mono">${esc(h.path)}</span><button class="sm acc" data-a="hookRun" data-id="${h.id}">চালাও</button><button class="sm ghost" data-a="hookDel" data-id="${h.id}">মুছুন</button></div>`).join('') || '<p class="mut small">এখনো কিছু নেই</p>'}
+   <form data-form="hook"><div class="two"><input name="name" placeholder="নাম (যেমন ভিডিও রেন্ডার)" required maxlength="40"><input name="path" placeholder="/webhook/…" required maxlength="200"></div><button class="ghost">+ যোগ করুন</button></form>
+   <div style="height:10px"></div>${keyRow('hook', 'সার্ভারের গোপন চাবি (header X-ContentOS-Key-এ যায়)', 'ঐচ্ছিক')}
+  </div>
+  <div class="card"><b>💾 ব্যাকআপ</b>
+   <p class="mut small">সপ্তাহে একবার ফাইল ডাউনলোড করে Google Drive-এ রাখুন। PIN চালু থাকলে ফাইলও তালাবদ্ধ থাকে।</p>
+   <div class="row"><button data-a="bkDown">⬇ ব্যাকআপ ফাইল</button><button class="ghost" data-a="bkUp">⬆ ফাইল থেকে ফেরত আনুন</button></div>
+  </div>
+  <div class="card"><b>📦 APK ও আপডেট</b>
+   <p class="mut small">এখন ফোনে যে অ্যাপ বসানো আছে সেটা Chrome-এর বানানো আসল Android অ্যাপ। নতুন কিছু যোগ হলে অ্যাপ খোলার সময় ইন্টারনেট থাকলে নিজেই আপডেট নেয়। APK বানালেও ভেতরে এই একই ওয়েবসাইট চলবে, তাই সেটাও নিজে আপডেট হবে — নতুন APK লাগবে শুধু নাম বা আইকন বদলালে।</p>
+   <p class="mut small">ফ্রি APK চাইলে: <a href="https://www.pwabuilder.com/" target="_blank" rel="noopener noreferrer">pwabuilder.com</a> → ঠিকানা দিন <code>https://ahmadjobair777-hub.github.io/content-os/</code> → Package for stores → Android → Download।</p>
+   <div class="row"><span class="grow mut small">ভার্সন ${VERSION}</span><button class="sm ghost" data-a="update">আপডেট চেক</button></div>
+  </div>
+  <div class="card"><b>⚠️ সব মুছে নতুন শুরু</b><p class="mut small">সব চ্যানেল, প্ল্যান, হিসাব আর চাবি মুছে যাবে।</p><button class="no" data-a="wipe">সব মুছুন</button></div>`;
+}
+function render() { if (!db) return; header(); renderHome(); renderProj(); renderPlan(); renderMoney(); renderMore(); }
+
+/* ---------- dialogs ---------- */
+function openDlg(title, html) { $('dlgT').textContent = title; $('dlgB').innerHTML = html; $('dlg').showModal(); }
+function projForm(p) {
+  const isNew = !p; p = p || newProject({color: COLORS[db.projects.length % COLORS.length]});
+  const fbTok = !!db.sec.fb[p.id];
+  openDlg(isNew ? 'নতুন চ্যানেল' : p.name + ' — এডিট', `<form data-form="proj" data-id="${p.id}" data-new="${isNew ? 1 : ''}">
+  <label>নাম<input name="name" required maxlength="60" value="${esc(p.name)}" placeholder="যেমন Untold Atlas"></label>
+  <div class="two"><label>টপিক / নিশ<input name="niche" maxlength="80" value="${esc(p.niche)}" placeholder="যেমন ইতিহাস ডকুমেন্টারি"></label><label>ভাষা<input name="lang" maxlength="30" value="${esc(p.lang)}" placeholder="English / বাংলা"></label></div>
+  <label>রং<select name="color">${COLORS.map((c, i) => `<option value="${c}" ${p.color === c ? 'selected' : ''} style="color:${c}">● ${CNAME[i]}</option>`).join('')}</select></label>
+  <fieldset><legend>YouTube</legend>
+   <div class="two"><input name="ythandle" maxlength="60" value="${esc(p.yt.handle)}" placeholder="@handle"><input name="ytid" maxlength="40" value="${esc(p.yt.id)}" placeholder="চ্যানেল ID (UC…)"></div>
+   <label>সাবস্ক্রাইবার (চাবি না থাকলে হাতে)<input name="ytsubs" type="number" min="0" value="${+p.yt.subs || ''}"></label></fieldset>
+  <fieldset><legend>Facebook পেজ</legend>
+   <div class="two"><input name="fbid" maxlength="40" value="${esc(p.fb.id)}" placeholder="পেজ ID"><input name="fburl" maxlength="200" value="${esc(p.fb.url)}" placeholder="পেজের লিংক"></div>
+   <label>ফলোয়ার (হাতে)<input name="fbfol" type="number" min="0" value="${+p.fb.fol || ''}"></label>
+   <label>পেজ টোকেন (গোপন, ঐচ্ছিক)<input name="fbtok" type="password" autocomplete="off" ${cKey ? '' : 'disabled'} placeholder="${cKey ? (fbTok ? '•••••• (বসানো আছে, বদলাতে লিখুন)' : 'EAA…') : 'আগে PIN চালু করুন'}"></label></fieldset>
+  <fieldset><legend>অটোমেশন</legend>
+   <label>এজেন্ট<select name="agent">${Object.entries(AGENTS).map(([k, a]) => `<option value="${k}" ${p.agent === k ? 'selected' : ''}>${a.name}</option>`).join('')}</select></label>
+   <label>এজেন্টের লিংক (Claude ছাড়া অন্যদের জন্য, ঐচ্ছিক)<input name="agentUrl" maxlength="300" value="${esc(p.agentUrl)}" placeholder="https://…"></label>
+   <label>GitHub রিপো (owner/name)<input name="repo" maxlength="100" value="${esc(p.repo)}" placeholder="ahmadjobair777-hub/নতুন-চ্যানেল"></label>
+   <label>দৈনিক কমান্ড (প্রতিদিন এজেন্টকে যা বলবেন)<textarea name="prompt" maxlength="4000" placeholder="PROJECT_BRIEF.md পড়ো আর আজকের কাজ শুরু করো…">${esc(p.prompt)}</textarea></label>
+   <div class="two"><label>দিনে কয়টা ভিডিও<input name="target" type="number" min="0" max="20" value="${+p.target || 1}"></label><label>আপলোডের সময়<input name="times" maxlength="60" value="${esc(p.times)}" placeholder="যেমন সন্ধ্যা ৭টা"></label></div></fieldset>
+  <label>নোট<textarea name="note" maxlength="2000" style="min-height:70px">${esc(p.note)}</textarea></label>
+  <button class="acc big">${isNew ? '+ চ্যানেল যোগ করুন' : 'সেভ করুন'}</button></form>`);
+}
+function setupCommand(p) {
+  return `নতুন চ্যানেল অটোমেশন সেটআপ করো।
+চ্যানেলের নাম: ${p.name}
+টপিক: ${p.niche || '(ঠিক করে দাও)'} · ভাষা: ${p.lang || 'English'}
+YouTube: ${p.yt.handle || p.yt.id || '(এখনো বানানো হয়নি)'} · Facebook পেজ: ${p.fb.id || p.fb.url || '(এখনো বানানো হয়নি)'}
+GitHub রিপো: ${p.repo || '(নতুন private রিপো বানাও)'}
+
+ahmadjobair777-hub/untold-atlas রিপোর মতো একই সিস্টেম বানাও: PROJECT_BRIEF.md (দৈনিক চেকলিস্ট সহ), CLAUDE.md, yt-* skills, branding/voice.md, পর্বের ফোল্ডার কাঠামো আর ভিডিও বানানোর pipeline। vidIQ দিয়ে শুধু এই চ্যানেলের YouTube আর Facebook পেজে আপলোড/শিডিউল হবে — অন্য কোনো চ্যানেলে কখনো না।
+প্রতিদিন আমি শুধু একটা কমান্ড দেব আর অনুমতি দেব — সেই দৈনিক কমান্ডটাও লিখে দাও (আমি Content OS অ্যাপে বসাব)।
+লগইন, পাসওয়ার্ড বা অনুমতি যা আমাকে করতে হবে, বাংলায় এক এক ধাপ করে বলো। পাসওয়ার্ড চ্যাটে চাইবে না। আমার সাথে বাংলায় কথা বলো।`;
+}
+
+/* ---------- actions ---------- */
+async function act(a, el) {
+  const id = el.dataset.id, p = id ? proj(id) : null;
+  switch (a) {
+    case 'dlgClose': $('dlg').close(); return;
+    case 'projNew': projForm(null); return;
+    case 'projEdit': projForm(p); return;
+    case 'projRefresh': el.disabled = true; await refreshProject(p); save(); render(); return;
+    case 'projDel':
+      if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'নিশ্চিত? আবার চাপুন'; return; }
+      db.projects = db.projects.filter(x => x !== p); delete db.sec.fb[p.id]; db.plan = db.plan.filter(x => x.proj != p.id); toast('মুছে ফেলা হয়েছে'); break;
+    case 'setup': p.setup[el.dataset.k] = el.checked ? 1 : 0; break;
+    case 'setupCmd': toast(await copy(setupCommand(p)) ? 'কমান্ড কপি হয়েছে — Claude-এর নতুন চ্যাটে পেস্ট করুন' : 'কপি হয়নি', 3500); return;
+    case 'runStart': {
+      if (!p.prompt.trim()) { toast('আগে দৈনিক কমান্ড লিখুন'); projForm(p); return; }
+      const ok = await copy(p.prompt); p.runs[today()] = {st: 'start', t: Date.now()}; save(); render();
+      toast(ok ? 'কমান্ড কপি হয়েছে — এজেন্টে পেস্ট করে পাঠান' : 'কপি হয়নি — এডিট থেকে কমান্ড কপি করুন', 3500);
+      const u = agentUrl(p); if (u) window.open(u, '_blank', 'noopener');
+      return;
+    }
+    case 'runCopy': toast(await copy(p.prompt) ? 'কমান্ড কপি হয়েছে' : 'কপি হয়নি'); return;
+    case 'runOpen': { const u = agentUrl(p); if (u) window.open(u, '_blank', 'noopener'); else toast(p.agent === 'anti' ? 'কম্পিউটারে Antigravity খুলুন' : 'এডিট-এ এজেন্টের লিংক দিন'); return; }
+    case 'runSet': p.runs[today()] = {st: el.dataset.st, t: Date.now()}; if (!el.dataset.st) delete p.runs[today()];
+      if (el.dataset.st === 'done') toast('দারুণ! আজকের কাজ শেষ ✓'); break;
+    case 'filter': filter = el.dataset.f; break;
+    case 'pSt': { const x = db.plan.find(q => q.id == id); x.st = el.dataset.st; toast(ST[x.st]); break; }
+    case 'pStep': { const x = db.plan.find(q => q.id == id); x.steps = x.steps || {}; const k = el.dataset.k; x.steps[k] = !x.steps[k]; if (k === 'u' && x.steps.u) x.st = 'done'; break; }
+    case 'pDel': db.plan = db.plan.filter(q => q.id != id); break;
+    case 'mDel': db.money = db.money.filter(q => q.id != id); break;
+    case 'sDel': db.services = db.services.filter(q => q.id != id); break;
+    case 'secSave': {
+      if (!cKey) { toast('আগে PIN চালু করুন'); return; }
+      const k = el.dataset.k, inp = document.querySelector(`[data-sec="${k}"]`), v = inp.value.trim();
+      if (!v) { if (db.sec[k] && confirm('এই চাবি মুছে দেবেন?')) { db.sec[k] = ''; toast('মুছে ফেলা হয়েছে'); break; } toast('ঘরে চাবি লিখুন'); return; }
+      if (v.length > 300 || /\s/.test(v)) { toast('চাবি ঠিক নেই'); return; }
+      db.sec[k] = v; toast('চাবি নিরাপদে সেভ হয়েছে'); await save(); render();
+      if (k === 'yt' || k === 'gh') refreshAll();
+      return;
+    }
+    case 'lockNow': lockNow(); return;
+    case 'pinOff':
+      if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'নিশ্চিত? চাবিগুলোও মুছে যাবে — আবার চাপুন'; return; }
+      cKey = null; cSalt = null; db.sec = emptySec(); toast('PIN বন্ধ'); break;
+    case 'srvCheck': {
+      const s = db.server, url = safeUrl(s.url); if (!url) return;
+      el.disabled = true; const t0 = performance.now();
+      try {
+        const c = new AbortController(), tm = setTimeout(() => c.abort(), 10000);
+        const r = await fetch(new URL(s.health || '/', url).href, {signal: c.signal, cache: 'no-store', credentials: 'omit', mode: 'cors'}); clearTimeout(tm);
+        s.last = {ok: r.ok, ms: Math.round(performance.now() - t0), t: Date.now()};
+        toast(r.ok ? 'সার্ভার চালু আছে ✓' : 'সার্ভার সাড়া দিল, কিন্তু সমস্যা: ' + r.status, 3000);
+      } catch (e) { s.last = {ok: false, ms: 0, t: Date.now()}; toast('সার্ভারে পৌঁছানো যায়নি', 3000); }
+      break;
+    }
+    case 'hookRun': {
+      const s = db.server, h = s.hooks.find(x => x.id == id), url = safeUrl(s.url);
+      if (!url || !h) { toast('আগে সার্ভারের ঠিকানা দিন'); return; }
+      if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'নিশ্চিত?'; return; }
+      el.disabled = true;
+      try {
+        const headers = {'Content-Type': 'application/json'}; if (db.sec.hook) headers['X-ContentOS-Key'] = db.sec.hook;
+        const r = await fetch(new URL(h.path, url).href, {method: 'POST', headers, body: JSON.stringify({from: 'content-os', name: h.name, t: new Date().toISOString()}), credentials: 'omit', cache: 'no-store'});
+        toast(r.ok ? `"${h.name}" চালু হয়েছে ✓` : 'সার্ভার রাজি হয়নি: ' + r.status, 3000);
+      } catch (e) { toast('সার্ভারে পৌঁছানো যায়নি', 3000); }
+      el.disabled = false; el.dataset.sure = ''; el.textContent = 'চালাও'; return;
+    }
+    case 'hookDel': db.server.hooks = db.server.hooks.filter(x => x.id != id); break;
+    case 'bkDown': {
+      await save(); const raw = localStorage.getItem(KEY) || '{}';
+      const a2 = document.createElement('a'); a2.href = URL.createObjectURL(new Blob([raw], {type: 'application/json'}));
+      a2.download = `content-os-backup-${today()}.json`; document.body.append(a2); a2.click(); a2.remove();
+      setTimeout(() => URL.revokeObjectURL(a2.href), 5000); toast('ব্যাকআপ ডাউনলোড হয়েছে'); return;
+    }
+    case 'bkUp': $('fileIn').click(); return;
+    case 'update':
+      try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch (e) {}
+      toast('নতুন ভার্সন থাকলে আবার খুললেই চলে আসবে'); setTimeout(() => location.reload(), 1200); return;
+    case 'wipe':
+      if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'নিশ্চিত? সব মুছে যাবে — আবার চাপুন'; return; }
+      localStorage.removeItem(KEY); location.reload(); return;
+    default: return;
+  }
+  save(); render();
+}
+async function onForm(f) {
+  const fd = new FormData(f), g = k => String(fd.get(k) ?? '').trim();
+  switch (f.dataset.form) {
+    case 'proj': {
+      const isNew = !!f.dataset.new;
+      let p = isNew ? newProject({id: +f.dataset.id}) : proj(f.dataset.id); if (!p) return;
+      const repo = g('repo'); if (repo && !repoOk(repo)) { toast('রিপো লিখুন owner/name আকারে'); return; }
+      const au = g('agentUrl'); if (au && !safeUrl(au)) { toast('এজেন্টের লিংক ঠিক নেই'); return; }
+      const fu = g('fburl'); if (fu && !safeUrl(fu)) { toast('Facebook লিংক ঠিক নেই'); return; }
+      Object.assign(p, {name: g('name'), niche: g('niche'), lang: g('lang'), color: COLORS.includes(g('color')) ? g('color') : COLORS[0],
+        agent: AGENTS[g('agent')] ? g('agent') : 'other', agentUrl: au, repo, prompt: g('prompt'), target: +g('target') || 0, times: g('times'), note: g('note')});
+      const h = g('ythandle'); p.yt.handle = h && !h.startsWith('@') ? '@' + h : h; p.yt.id = g('ytid'); p.yt.url = '';
+      if (g('ytsubs') !== '') p.yt.subs = +g('ytsubs') || 0;
+      p.fb.id = g('fbid'); p.fb.url = fu; if (g('fbfol') !== '') p.fb.fol = +g('fbfol') || 0;
+      const tok = g('fbtok'); if (tok && cKey) db.sec.fb[p.id] = tok;
+      if (p.prompt) p.setup.cmd = 1;
+      if (isNew) db.projects.push(p);
+      $('dlg').close(); toast(isNew ? 'চ্যানেল যোগ হয়েছে' : 'সেভ হয়েছে'); break;
+    }
+    case 'script': { const x = db.plan.find(q => q.id == f.dataset.id); x.script = f.querySelector('textarea').value; x.steps = x.steps || {}; if (x.script.trim()) x.steps.s = true; toast('স্ক্রিপ্ট সেভ হয়েছে'); break; }
+    case 'plan': if (!g('proj')) { toast('আগে চ্যানেল যোগ করুন'); return; }
+      db.plan.push({id: nid(), title: g('title'), proj: +g('proj'), date: g('date') || today(), st: 'idea'}); toast('প্ল্যানে যোগ হয়েছে'); break;
+    case 'money': { const amt = +g('amt'); if (!(amt > 0)) { toast('টাকার পরিমাণ লিখুন'); return; }
+      db.money.push({id: nid(), kind: g('kind') === 'out' ? 'out' : 'in', amt, proj: g('proj') ? +g('proj') : '', note: g('note'), date: g('date') || today()}); toast('হিসাবে যোগ হয়েছে'); break; }
+    case 'service': db.services.push({id: nid(), name: g('name'), cost: +g('cost') || 0, day: Math.min(31, Math.max(0, +g('day') || 0)) || '', note: ''}); break;
+    case 'pin': {
+      const pin = g('pin'); if (!/^\d{4,8}$/.test(pin)) { toast('PIN হবে ৪ থেকে ৮টা সংখ্যা'); return; }
+      cSalt = crypto.getRandomValues(new Uint8Array(16)); cKey = await deriveKey(pin, cSalt);
+      toast('PIN চালু হয়েছে 🔒 — কাগজে লিখে রাখুন', 3500); break;
+    }
+    case 'server': { const u = g('url'); if (u && !/^https:\/\//i.test(u)) { toast('ঠিকানা https:// দিয়ে শুরু হতে হবে'); return; }
+      db.server.url = u ? safeUrl(u) : ''; db.server.health = g('health') || '/'; toast('সেভ হয়েছে'); break; }
+    case 'hook': { let path = g('path'); if (!path.startsWith('/')) path = '/' + path;
+      db.server.hooks.push({id: nid(), name: g('name'), path}); break; }
+    default: return;
+  }
+  save(); render();
+}
+
+/* ---------- navigation & boot ---------- */
+function go(s) {
+  if (!['home', 'proj', 'plan', 'money', 'more'].includes(s)) s = 'home';
+  document.querySelectorAll('main section').forEach(e => e.classList.toggle('on', e.id === s));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  if (location.hash.slice(1) !== s) history.replaceState(null, '', '#' + s);
+  scrollTo(0, 0);
+}
+function bind() {
+  if (bound) return; bound = true;
+  $('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.s); });
+  addEventListener('hashchange', () => go(location.hash.slice(1)));
+  document.body.addEventListener('click', e => {
+    const el = e.target.closest('[data-a]'); if (!el || !db) return;
+    if (el.tagName === 'INPUT' || el.tagName === 'SELECT') return;
+    e.preventDefault(); act(el.dataset.a, el);
+  });
+  document.body.addEventListener('change', e => {
+    const el = e.target.closest('[data-a]'); if (!el || !db) return;
+    if (el.dataset.a === 'setup') act('setup', el);
+    if (el.dataset.a === 'mMonth') { mMonth = el.value || month(); renderMoney(); }
+    if (el.dataset.a === 'lockMin') { db.set.lockMin = +el.value || 5; save(); render(); }
+  });
+  document.body.addEventListener('submit', e => { const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault(); if (db) onForm(f); });
+  $('bRefreshAll').addEventListener('click', () => refreshAll());
+  $('bLock').addEventListener('click', lockNow);
+  $('fileIn').addEventListener('change', async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    if (file.size > 5e6) { toast('ফাইল খুব বড়'); return; }
+    try {
+      const d = JSON.parse(await file.text());
+      if (!confirm('এই ফাইল দিয়ে এখনকার সব তথ্য বদলে যাবে। চালিয়ে যাবেন?')) return;
+      if (d.enc) { localStorage.setItem(KEY, JSON.stringify(d)); location.reload(); return; }
+      if (!d.projects && !d.acc) throw 0;
+      db = migrate(d); await save(); render(); toast('তথ্য ফেরত এসেছে');
+    } catch (err) { toast('ব্যাকআপ ফাইল ঠিক নেই'); }
+  });
+}
+function start() {
+  bind(); render(); go(location.hash.slice(1) || 'home');
+  const stale = db.projects.some(p => Date.now() - Math.max(p.yt.upd || 0, (p.gh || {}).upd || 0) > 3 * 3600e3);
+  if ((db.sec.yt || db.sec.gh) && stale && navigator.onLine) refreshAll(true);
+}
+async function boot() {
+  const raw = readRaw();
+  if (raw && raw.enc) { showLock(); return; }
+  db = migrate(raw); await save(); start();
+}
+$('fUnlock').addEventListener('submit', e => { e.preventDefault(); unlock($('pinIn').value); });
+$('bForgot').addEventListener('click', e => {
+  const b = e.currentTarget;
+  if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'PIN ছাড়া খোলা যায় না। ব্যাকআপ ফাইল না থাকলে সব মুছে নতুন শুরু করতে হবে। সব মুছতে আবার চাপুন।'; return; }
+  if (!confirm('সত্যিই সব মুছে নতুন শুরু করবেন?')) return;
+  localStorage.removeItem(KEY); localStorage.removeItem(LOCKKEY); location.reload();
+});
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+boot();
+})();
