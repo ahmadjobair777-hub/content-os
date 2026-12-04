@@ -1,20 +1,20 @@
 'use strict';
 (() => {
-const VERSION = '৫.০';
+const VERSION = '৬.০';
 const KEY = 'contentos_v1';          // never change: owner's data lives here
 const LOCKKEY = 'contentos_lockout';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const bn = n => Number(n || 0).toLocaleString('bn-BD');
-const bnc = n => new Intl.NumberFormat('bn-BD', {notation: 'compact', maximumFractionDigits: 1}).format(+n || 0);
+const bn = n => Number(n || 0).toLocaleString(LOCALE());
+const bnc = n => new Intl.NumberFormat(LOCALE(), {notation: 'compact', maximumFractionDigits: 1}).format(+n || 0);
 const dstr = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const today = () => dstr(new Date());
 const month = () => today().slice(0, 7);
 const nid = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
 const te = new TextEncoder(), td = new TextDecoder();
 
-const COLORS = ['#ff4f00', '#1877f2', '#0f9d58', '#9334e6', '#e8710a', '#d93025', '#00897b', '#5f6368'];
-const CNAME = ['কমলা', 'নীল', 'সবুজ', 'বেগুনি', 'হলুদ-কমলা', 'লাল', 'টিল', 'ধূসর'];
+const COLORS = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#0891b2', '#dc2626', '#475569', '#ff4f00', '#1877f2', '#0f9d58', '#9334e6'];
+const CNAME = ['নীল', 'বেগুনি', 'গোলাপি', 'কমলা', 'সবুজ', 'সায়ান', 'লাল', 'ধূসর', 'উজ্জ্বল কমলা', 'Facebook নীল', 'গাঢ় সবুজ', 'গাঢ় বেগুনি'];
 const AGENTS = {
   claude: {name: 'Claude Code', url: 'https://claude.ai/code'},
   anti: {name: 'Google Antigravity', url: ''},
@@ -41,7 +41,7 @@ function newProject(o = {}) {
     yt: {handle: '', id: '', url: '', title: '', thumb: '', subs: 0, views: 0, videos: 0, last: [], upd: 0},
     fb: {id: '', url: '', name: '', fol: 0, upd: 0, posts: []},
     agent: 'claude', agentUrl: '', repo: '', prompt: '', target: 1, times: '', note: '',
-    setup: {}, runs: {}, gh: null};
+    setup: {}, runs: {}, gh: null, extra: []};
   return {...base, ...o, yt: {...base.yt, ...(o.yt || {})}, fb: {...base.fb, ...(o.fb || {})}};
 }
 const emptySec = () => ({yt: '', gh: '', hook: '', pexels: '', fb: {}, ai: {}});
@@ -218,7 +218,7 @@ async function fbRefresh(p) {
 }
 async function refreshProject(p, quiet) {
   const errs = []; let any = false;
-  for (const [n, f] of [['YouTube', ytRefresh], ['GitHub', ghRefresh], ['Facebook', fbRefresh]]) {
+  for (const [n, f] of [['YouTube', ytRefresh], ['YouTube+', extraRefresh], ['GitHub', ghRefresh], ['Facebook', fbRefresh]]) {
     try { if (await f(p)) any = true; } catch (e) { errs.push(n + ': ' + e.message); }
   }
   if (!quiet) toast(errs.length ? errs.join(' · ') : any ? p.name + ' আপডেট হয়েছে' : 'আগে "আরো → সংযোগ"-এ চাবি বসান', errs.length ? 4500 : 1800);
@@ -342,7 +342,7 @@ const ideaLines = t => String(t).split('\n').map(l => l.match(/^\s*(?:[-*•]|\d
 function histCard(h) {
   const ideas = h.task === 'ideas' ? ideaLines(h.a).slice(0, 12) : [];
   return `<div class="card"><div class="row"><b class="grow">${esc((TASKS[h.task] || TASKS.free).n)}</b><span class="tag">${esc(h.prov || '')}</span></div>
-  <div class="mut small">${esc(pname(h.proj) === 'সাধারণ' ? 'সব চ্যানেল' : pname(h.proj))} · ${ago(h.t)}${h.q ? ' · ' + esc(h.q.slice(0, 60)) : ''}</div>
+  <div class="mut small"><span>${esc(pname(h.proj) === 'সাধারণ' ? 'সব চ্যানেল' : pname(h.proj))}</span> · <span>${ago(h.t)}</span>${h.q ? ' · <span class="nt">' + esc(h.q.slice(0, 60)) + '</span>' : ''}</div>
   <details ${h.open ? 'open' : ''}><summary>উত্তর দেখুন</summary><div class="aiout">${fmt(h.a)}</div>
   ${h.src && h.src.length ? `<div class="mut small">উৎস: ${h.src.slice(0, 6).map(s => safeUrl(s.u) ? `<a href="${esc(safeUrl(s.u))}" target="_blank" rel="noopener noreferrer">${esc(s.t || 'লিংক')}</a>` : '').join(' · ')}</div>` : ''}
   ${ideas.length && h.proj ? `<h3>প্ল্যানে যোগ করুন</h3>${ideas.map((x, i) => `<div class="row" style="margin-bottom:4px"><span class="grow small">${esc(x)}</span><button class="sm ghost" data-a="aiToPlan" data-id="${h.id}" data-i="${i}">+ প্ল্যান</button></div>`).join('')}` : ''}
@@ -378,6 +378,163 @@ function renderAI() {
 }
 
 
+
+/* ---------- look & language (stored outside the encrypted data so the lock screen uses them too) ---------- */
+const UIKEY = 'contentos_ui';
+const UI = (() => { try { return JSON.parse(localStorage.getItem(UIKEY)) || {}; } catch (e) { return {}; } })();
+const saveUI = () => { try { localStorage.setItem(UIKEY, JSON.stringify(UI)); } catch (e) {} };
+const ACCENTS = [['#2563eb', 'নীল'], ['#4f46e5', 'ইন্ডিগো'], ['#7c3aed', 'বেগুনি'], ['#db2777', 'গোলাপি'], ['#e11d48', 'লাল'], ['#ea580c', 'কমলা'], ['#16a34a', 'সবুজ'], ['#0d9488', 'টিল'], ['#0f172a', 'কালো']];
+function applyTheme() {
+  const r = document.documentElement, a = ACCENTS.some(x => x[0] === UI.acc) ? UI.acc : ACCENTS[0][0];
+  r.style.setProperty('--acc', a);
+  if (UI.mode === 'light' || UI.mode === 'dark') r.dataset.mode = UI.mode; else delete r.dataset.mode;
+}
+const LANGS = [['bn', 'বাংলা'], ['en', 'English'], ['hi', 'हिन्दी'], ['ur', 'اردو'], ['ar', 'العربية'], ['es', 'Español'], ['pt', 'Português'], ['fr', 'Français'], ['id', 'Bahasa Indonesia'], ['ms', 'Bahasa Melayu'], ['tr', 'Türkçe'], ['ru', 'Русский'], ['de', 'Deutsch'], ['it', 'Italiano'], ['vi', 'Tiếng Việt'], ['th', 'ไทย'], ['fil', 'Filipino'], ['ne', 'नेपाली'], ['ta', 'தமிழ்'], ['ja', '日本語'], ['ko', '한국어'], ['zh', '中文'], ['fa', 'فارسی'], ['sw', 'Kiswahili']];
+const RTL = ['ar', 'ur', 'fa', 'he'];
+let LANG = UI.lang || 'bn', DICT = {};
+const LOCALE = () => LANG === 'bn' ? 'bn-BD' : LANG;
+const BN_RE = /[\u0980-\u09F2\u09F4-\u09FF]/;   // Bengali letters, but not the ৳ sign
+const toLat = s => String(s).replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+const MISS = new Set(); window.ContentOSi18nMisses = MISS;
+function loadDict() {
+  DICT = {};
+  if (LANG === 'bn') return;
+  const en = window.I18N_EN || {};
+  if (LANG === 'en') { DICT = en; return; }
+  let tr = {}; try { tr = JSON.parse(localStorage.getItem('contentos_i18n_' + LANG)) || {}; } catch (e) {}
+  DICT = {...en, ...tr};
+}
+function trS(s) {
+  if (LANG === 'bn' || !s || !BN_RE.test(s)) return s;
+  const m = s.match(/^(\s*)([\s\S]*?)(\s*)$/), core = m[2].replace(/\s+/g, ' ');
+  const nums = []; const k = core.replace(/[0-9০-৯][0-9০-৯,.]*/g, x => { nums.push(x); return '{#}'; });
+  const d = DICT[k]; if (d == null) { MISS.add(k); return s; }
+  let i = 0; return m[1] + d.replace(/\{#\}/g, () => toLat(nums[i++] ?? '')) + m[3];
+}
+const ATTRS = ['placeholder', 'aria-label', 'title'];
+function trNode(root) {
+  if (LANG === 'bn' || !root) return;
+  if (root.nodeType === 3) { const v = trS(root.nodeValue); if (v !== root.nodeValue) root.nodeValue = v; return; }
+  if (root.nodeType !== 1 || root.tagName === 'SCRIPT' || root.tagName === 'STYLE') return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.parentNode && (n.parentNode.closest('.aiout,.nt'))) continue; const v = trS(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
+  const els = [root, ...root.querySelectorAll('[placeholder],[aria-label],[title]')];
+  for (const e of els) for (const a of ATTRS) { const v = e.getAttribute && e.getAttribute(a); if (v && BN_RE.test(v)) { const t = trS(v); if (t !== v) e.setAttribute(a, t); } }
+}
+const ask = s => confirm(trS(s));
+let obs = null;
+function applyLang() {
+  loadDict();
+  document.documentElement.lang = LANG; document.documentElement.dir = RTL.includes(LANG) ? 'rtl' : 'ltr';
+  if (obs) obs.disconnect();
+  if (LANG !== 'bn') {
+    trNode(document.body); trNode(document.head.querySelector('title'));
+    obs = new MutationObserver(ms => { for (const m of ms) { if (m.type === 'characterData') trNode(m.target); else m.addedNodes.forEach(trNode); if (m.type === 'attributes') trNode(m.target); } });
+    obs.observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS});
+  }
+}
+async function translateUI(code, name) {   // any language, using the user's own AI key
+  const en = window.I18N_EN || {}, keys = Object.keys(en), out = {};
+  for (let i = 0; i < keys.length; i += 120) {
+    const part = {}; keys.slice(i, i + 120).forEach((k, j) => { part['k' + (i + j)] = en[k]; });
+    toast(`${name}: ${Math.round(i / keys.length * 100)}%`, 20000);
+    const r = await aiCall(`Translate the JSON values from English into ${name} (language code ${code}) for a mobile app's user interface. Keep it short, natural and friendly. Keep every {#} placeholder, emoji, brand name (YouTube, Facebook, GitHub, Google, Claude, ChatGPT, DeepSeek, Gemini, Pexels, PIN, API, AI, Pro) and number as is. Return ONLY a JSON object with exactly the same keys.\n\n` + JSON.stringify(part), false);
+    const j = JSON.parse((r.text.match(/\{[\s\S]*\}/) || ['{}'])[0]);
+    keys.slice(i, i + 120).forEach((k, x) => { const v = j['k' + (i + x)]; if (typeof v === 'string' && v.length < 600) out[k] = v; });
+  }
+  localStorage.setItem('contentos_i18n_' + code, JSON.stringify(out));
+  return Object.keys(out).length;
+}
+function hello() {
+  const h = new Date().getHours();
+  $('hHello').textContent = h < 5 ? 'শুভ রাত্রি 🌙' : h < 12 ? 'শুভ সকাল ☀️' : h < 17 ? 'শুভ দুপুর 👋' : h < 20 ? 'শুভ সন্ধ্যা 🌆' : 'শুভ রাত্রি 🌙';
+  $('hDate').textContent = new Date().toLocaleDateString(LOCALE(), {weekday: 'long', day: 'numeric', month: 'long'});
+}
+
+/* ---------- updates: tell every user when a new version is live ---------- */
+const BUILD = 6;
+async function checkUpdate(manual) {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), {cache: 'no-store'}); const j = await r.json();
+    if (+j.build > BUILD) { $('updBar').classList.remove('hide'); if (manual) toast('নতুন আপডেট আছে — উপরে "এখনই আপডেট করুন" চাপুন', 3500); }
+    else if (manual) toast('আপনার অ্যাপ সর্বশেষ ভার্সনে আছে ✓');
+  } catch (e) { if (manual) toast('এখন চেক করা যাচ্ছে না (ইন্টারনেট?)'); }
+}
+async function doUpdate() {
+  toast('আপডেট হচ্ছে…', 5000);
+  try { await chain; } catch (e) {}
+  try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch (e) {}
+  try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+  location.reload();
+}
+
+/* ---------- subscription plans (prices live in plans.json, editable without code) ---------- */
+const PLANS_DEFAULT = {currency: 'BDT', symbols: {BDT: '৳', USD: '$', INR: '₹', EUR: '€'}, buy: {text: 'কিনতে যোগাযোগ করুন', url: ''},
+  plans: [{id: 'free', name: 'Free', channels: 2, price: {month: 0, year: 0}, features: ['২টা চ্যানেল', 'AI সহকারী (নিজের চাবি দিয়ে)', 'দৈনিক অটোমেশন বোর্ড', 'প্ল্যান ও হিসাব']},
+    {id: 'pro', name: 'Pro', channels: 0, popular: true, price: {month: null, year: null}, features: ['যত খুশি চ্যানেল', 'সব ফিচার']}]};
+let PLANS = (() => { try { return JSON.parse(localStorage.getItem('contentos_plans')) || PLANS_DEFAULT; } catch (e) { return PLANS_DEFAULT; } })();
+async function loadPlans() {
+  try { const r = await fetch('plans.json?t=' + Date.now(), {cache: 'no-store'}); const j = await r.json(); if (j && Array.isArray(j.plans)) { PLANS = j; localStorage.setItem('contentos_plans', JSON.stringify(j)); } } catch (e) {}
+}
+const planById = id => PLANS.plans.find(p => p.id === id);
+const curPlan = () => (lic && !lic.expired && planById(lic.p)) || (lic && !lic.expired ? {id: lic.p, name: lic.p, channels: 0} : planById('free') || PLANS_DEFAULT.plans[0]);
+const chLimit = () => +curPlan().channels || 0;   // 0 = unlimited
+let billing = 'month';
+function money$(v) {
+  if (v === null || v === undefined || v === '') return 'দাম শীঘ্রই';
+  if (+v === 0) return 'ফ্রি';
+  const sym = (PLANS.symbols || {})[PLANS.currency] || PLANS.currency + ' ';
+  return sym + Number(v).toLocaleString(LOCALE());
+}
+function plansDlg() {
+  const cur = curPlan().id;
+  openDlg('প্ল্যান ও সাবস্ক্রিপশন', `<div class="row" style="justify-content:center;margin-bottom:12px"><div class="seg">
+   <button type="button" class="${billing === 'month' ? 'on' : ''}" data-a="bill" data-b="month">মাসিক</button><button type="button" class="${billing === 'year' ? 'on' : ''}" data-a="bill" data-b="year">বাৎসরিক</button></div></div>
+   <div class="plans">${PLANS.plans.map(p => `<div class="plan ${p.id === cur ? 'cur' : ''} ${p.popular ? 'pop' : ''}">
+    <div class="row"><b class="grow" style="font-size:17px">${esc(p.name)}</b>${p.popular ? '<span class="pill start">সবচেয়ে জনপ্রিয়</span>' : ''}${p.id === cur ? '<span class="pill done">আপনার প্ল্যান</span>' : ''}</div>
+    <div class="price" style="margin-top:6px">${money$((p.price || {})[billing])}<span class="mut small" style="font-weight:500">${(p.price || {})[billing] ? (billing === 'month' ? ' / মাস' : ' / বছর') : ''}</span></div>
+    <div class="mut small">${+p.channels ? bn(p.channels) + 'টা চ্যানেল' : 'যত খুশি চ্যানেল'}</div>
+    <ul>${(p.features || []).map(f => `<li>${esc(f)}</li>`).join('')}</ul>
+    ${p.id !== 'free' && p.id !== cur ? `<button class="acc" style="width:100%" data-a="buy" data-p="${esc(p.id)}">${esc(PLANS.buy && PLANS.buy.text || 'কিনুন')}</button>` : ''}</div>`).join('')}</div>
+   <p class="mut small" style="margin-top:10px">কেনার পর লাইসেন্স চাবি পাবেন — "আরো → প্ল্যান"-এ বসালেই চালু।</p>
+   ${db.set.dev ? planEditor() : ''}`);
+}
+function planEditor() {
+  return `<details style="margin-top:12px"><summary>🛠️ দাম বদলান (শুধু ডেভেলপার)</summary><form data-form="plansEdit">
+   <div class="two"><label>মুদ্রা<select name="cur">${Object.keys(PLANS.symbols || {BDT: 1}).map(c => `<option ${c === PLANS.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+   <label>কেনার লিংক (WhatsApp/bKash পেজ/Gumroad)<input name="url" value="${esc((PLANS.buy || {}).url || '')}" placeholder="https://wa.me/880…"></label></div>
+   ${PLANS.plans.map(p => `<fieldset><legend>${esc(p.name)}</legend><div class="two"><input name="m_${esc(p.id)}" type="number" min="0" placeholder="মাসিক দাম" value="${p.price && p.price.month != null ? p.price.month : ''}"><input name="y_${esc(p.id)}" type="number" min="0" placeholder="বাৎসরিক দাম" value="${p.price && p.price.year != null ? p.price.year : ''}"></div>
+    <input name="c_${esc(p.id)}" type="number" min="0" placeholder="চ্যানেল সংখ্যা (০ = যত খুশি)" value="${+p.channels || 0}"></fieldset>`).join('')}
+   <button class="acc">নতুন দাম কপি করে GitHub-এ খুলুন</button>
+   <p class="mut small">GitHub-এ ফাইলের সব লেখা মুছে পেস্ট করুন → Commit changes। ১–২ মিনিটে সবার অ্যাপে নতুন দাম দেখাবে। অথবা Claude-কে বলুন "Content OS-এ দাম বসাও"।</p></form></details>`;
+}
+
+/* ---------- more than one YouTube channel / Facebook page per brand ---------- */
+async function extraRefresh(p) {
+  const key = db.sec.yt; if (!key) return false; let any = false;
+  for (const x of p.extra || []) {
+    if (x.type !== 'yt' || !(x.cid || x.handle)) continue;
+    const q = x.cid ? 'id=' + encodeURIComponent(x.cid) : 'forHandle=' + encodeURIComponent(x.handle);
+    const r = await getJSON(`https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&${q}&key=${encodeURIComponent(key)}`);
+    const c = (r.items || [])[0]; if (!c) continue;
+    Object.assign(x, {cid: c.id, name: c.snippet.title, subs: +c.statistics.subscriberCount || 0, views: +c.statistics.viewCount || 0, upd: Date.now()}); any = true;
+  }
+  return any;
+}
+const sumYT = p => (+p.yt.subs || 0) + (p.extra || []).filter(x => x.type === 'yt').reduce((s, x) => s + (+x.subs || 0), 0);
+const sumFB = p => (+p.fb.fol || 0) + (p.extra || []).filter(x => x.type === 'fb').reduce((s, x) => s + (+x.subs || 0), 0);
+const sumViews = p => (+p.yt.views || 0) + (p.extra || []).reduce((s, x) => s + (+x.views || 0), 0);
+function extraHTML(p) {
+  const L = p.extra || [];
+  return `<details><summary>আরও YouTube চ্যানেল / Facebook পেজ (${bn(L.length)})</summary>
+   ${L.map(x => { const u = x.type === 'yt' ? (x.cid ? 'https://www.youtube.com/channel/' + encodeURIComponent(x.cid) : x.handle ? 'https://www.youtube.com/' + encodeURIComponent(x.handle).replace('%40', '@') : '') : safeUrl(x.url);
+     return `<div class="acct"><span class="dot ${x.type}">${x.type === 'yt' ? 'YT' : 'f'}</span><div class="grow"><b class="small">${esc(x.name || x.handle || x.url || '—')}</b><div class="mut small"><span class="num">${bn(x.subs)}</span> ${x.type === 'yt' ? 'সাবস্ক্রাইবার' : 'ফলোয়ার'}${x.upd ? ' · ' + ago(x.upd) : ''}</div></div>
+     ${u ? `<a class="btn sm ghost" href="${esc(u)}" target="_blank" rel="noopener noreferrer">খুলুন</a>` : ''}<button class="sm ghost" data-a="exDel" data-id="${p.id}" data-x="${x.id}">✕</button></div>`; }).join('')}
+   <form data-form="extra" data-id="${p.id}" style="margin-top:8px"><div class="two"><select name="type"><option value="yt">YouTube চ্যানেল</option><option value="fb">Facebook পেজ</option></select><input name="name" maxlength="60" placeholder="নাম"></div>
+   <div class="two"><input name="ref" maxlength="200" placeholder="@handle / চ্যানেল ID / পেজ লিংক" required><input name="subs" type="number" min="0" placeholder="ফলোয়ার (হাতে, ঐচ্ছিক)"></div>
+   <button class="ghost">+ যোগ করুন</button></form></details>`;
+}
+
 /* ---------- product: license, templates, onboarding, what's new, toolbox ---------- */
 const LIC_PUB = {kty: 'EC', crv: 'P-256', x: 'EbzV6DWN9QldWxhck3WEnQlDbcxjmlbsjwT2gnuwSZU', y: 't6g6uN9JHgIlyVRGwkv6uoDhKlhWmZhcIHjfNPjeseA'};
 const FREE_CH = 2;
@@ -396,7 +553,7 @@ async function verifyLic(str) {
   } catch (e) { return null; }
 }
 const isPro = () => !!(lic && !lic.expired);
-const canAddChannel = () => isPro() || db.projects.length < FREE_CH;
+const canAddChannel = () => !chLimit() || db.projects.length < chLimit();
 const GENERIC_PROMPT = 'PROJECT_BRIEF.md পড়ো আর আজকের দৈনিক কাজ শুরু করো: চেকলিস্ট মেনে নতুন ভিডিও বানাও, YouTube আর Facebook-এ আপলোড ও শিডিউল করো। আমার সাথে বাংলায় কথা বলো।';
 const TPL = {
   doc: {n: 'ইতিহাস / রহস্য ডকুমেন্টারি', niche: 'ইতিহাস ও রহস্য ডকুমেন্টারি', lang: 'English'},
@@ -411,6 +568,7 @@ const TPL = {
   custom: {n: 'নিজে লিখব', niche: '', lang: ''}
 };
 const CHANGES = [
+  {v: '৬.০', items: ['নতুন প্রফেশনাল ডিজাইন — নিজের পছন্দের রং আর আলো/অন্ধকার থিম', 'বাংলা, English আর যেকোনো ভাষা (AI দিয়ে এক চাপে অনুবাদ)', 'এক ব্র্যান্ডে একাধিক YouTube চ্যানেল ও Facebook পেজ', 'সাবস্ক্রিপশন প্ল্যান ও দাম', 'নতুন আপডেট এলে "এখনই আপডেট করুন" বার্তা', 'Android APK ডাউনলোড']},
   {v: '৫.০', items: ['যে কেউ নিজের চ্যানেল আর লগইন দিয়ে চালাতে পারবে — প্রথমবার খুললে সহজ সেটআপ', 'চ্যানেলের ধরন বেছে নিলে টপিক আর কমান্ড নিজে বসে যায়', 'টুলবক্স: ফ্রি ছবি/ভিডিও খোঁজা, প্রতিযোগী চ্যানেল খোঁজা, ২০+ দরকারি ফ্রি টুল', 'আরও AI: Cerebras, Mistral, Hugging Face', 'লাইসেন্স (Pro) সিস্টেম, শর্তাবলি পাতা', 'প্রতিটা আপডেটে "নতুন কী এলো" দেখাবে']},
   {v: '৪.০', items: ['AI সহকারী: Gemini, DeepSeek, ChatGPT, Claude আর আরও', 'Facebook পোস্ট মনিটরিং', 'নিরাপত্তা স্কোর']}
 ];
@@ -423,7 +581,7 @@ const TOOLS = [
   ['📊 চ্যানেল ও পেজ', [['YouTube Studio', 'https://studio.youtube.com/'], ['Meta Business Suite', 'https://business.facebook.com/'], ['vidIQ', 'https://vidiq.com/'], ['TubeBuddy', 'https://www.tubebuddy.com/']]],
   ['⚙️ অটোমেশন ও শিডিউল', [['n8n', 'https://n8n.io/'], ['Make', 'https://www.make.com/'], ['Metricool', 'https://metricool.com/'], ['Buffer', 'https://buffer.com/']]]
 ];
-function tplPrompt() { return GENERIC_PROMPT; }
+function tplPrompt() { return trS(GENERIC_PROMPT); }
 function showChanges() {
   const c = CHANGES[0];
   openDlg('নতুন কী এলো — ভার্সন ' + c.v, `<ul>${c.items.map(i => `<li style="margin:6px 0">${esc(i)}</li>`).join('')}</ul>
@@ -433,7 +591,7 @@ function showChanges() {
 function onboard(step = 1) {
   const dots = [1, 2, 3].map(i => `<i class="${i <= step ? 'done' : ''}"></i>`).join('');
   const head = `<div class="dots" style="justify-content:center;margin-bottom:12px">${dots}</div>`;
-  if (step === 1) openDlg('Content OS-এ স্বাগতম 👋', head + `<p>সব YouTube চ্যানেল, Facebook পেজ, অটোমেশন আর AI — এক অ্যাপে।</p>
+  if (step === 1) openDlg('Content OS-এ স্বাগতম 👋', head + `<label style="margin-bottom:10px">ভাষা / Language<select data-a="lang">${LANGS.map(([c, n]) => `<option value="${c}" ${c === LANG ? 'selected' : ''}>${n}</option>`).join('')}</select></label><p>সব YouTube চ্যানেল, Facebook পেজ, অটোমেশন আর AI — এক অ্যাপে।</p>
    <ul><li>প্রতিদিন এক চাপে প্রতিটা চ্যানেলের কাজ শুরু</li><li>সাবস্ক্রাইবার, ভিউ, নতুন ভিডিও এক জায়গায়</li><li>AI দিয়ে আইডিয়া, স্ক্রিপ্ট, রিসার্চ</li><li>আয়-খরচের হিসাব</li><li>সব তথ্য শুধু আপনার ফোনে, PIN দিয়ে তালাবদ্ধ</li></ul>
    <button class="acc big" style="width:100%" data-a="onb" data-s="2">শুরু করি →</button>`);
   if (step === 2) openDlg('নিরাপত্তা (১/২)', head + `<p>একটা PIN দিন। অ্যাপ খুলতে লাগবে, আর আপনার তথ্য ও চাবি তালাবদ্ধ থাকবে।</p>
@@ -477,7 +635,7 @@ async function pxSearch(q, t) {
 /* ---------- views ---------- */
 function header() {
   const ps = db.projects, done = ps.filter(p => runOf(p) === 'done').length;
-  const fol = ps.reduce((s, p) => s + (+p.yt.subs || 0) + (+p.fb.fol || 0), 0);
+  const fol = ps.reduce((s, p) => s + sumYT(p) + sumFB(p), 0); hello();
   const bal = db.money.filter(m => (m.date || '').startsWith(month())).reduce((s, m) => s + (m.kind === 'in' ? +m.amt : -m.amt), 0);
   $('rDone').textContent = bn(done) + '/' + bn(ps.length); $('rCh').textContent = bn(ps.length);
   $('rFol').textContent = bnc(fol); $('rBal').textContent = bnc(bal);
@@ -494,14 +652,14 @@ function runButtons(p) {
 function ghLine(p) {
   if (!p.gh || !p.gh.c || !p.gh.c.length) return '';
   const c = p.gh.c[0], isToday = dstr(new Date(c.t)) === today();
-  return `<div class="gh">${isToday ? '🟢 আজ কাজ হয়েছে' : '⚪ শেষ কাজ'}: ${esc(c.m)} · ${ago(c.t)}</div>`;
+  return `<div class="gh"><span>${isToday ? '🟢 আজ কাজ হয়েছে:' : '⚪ শেষ কাজ:'}</span> <span class="nt">${esc(c.m)}</span> · <span>${ago(c.t)}</span></div>`;
 }
 function homeCard(p) {
   const st = runOf(p);
   const dots = lastDays(7).map(d => `<i class="${runOf(p, d)}" title="${d}"></i>`).join('');
   return `<div class="card proj" style="--pc:${esc(p.color)}">
-  <div class="row">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><div class="mut small">${esc(p.niche || '')} · ${esc((AGENTS[p.agent] || AGENTS.other).name)}</div></div><span class="pill ${st}">${RUN[st]}</span></div>
-  <div class="stats"><div><b class="num">${bnc(p.yt.subs)}</b><span>YouTube</span></div><div><b class="num">${bnc(p.fb.fol)}</b><span>Facebook</span></div><div><b class="num">${bnc(p.yt.views)}</b><span>মোট ভিউ</span></div></div>
+  <div class="row">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><div class="mut small"><span>${esc(p.niche || '')}</span> · <span>${esc((AGENTS[p.agent] || AGENTS.other).name)}</span></div></div><span class="pill ${st}">${RUN[st]}</span></div>
+  <div class="stats"><div><b class="num">${bnc(sumYT(p))}</b><span>YouTube</span></div><div><b class="num">${bnc(sumFB(p))}</b><span>Facebook</span></div><div><b class="num">${bnc(sumViews(p))}</b><span>মোট ভিউ</span></div></div>
   ${ghLine(p)}
   <div class="row" style="margin:6px 0 10px"><span class="mut small">শেষ ৭ দিন</span><div class="dots">${dots}</div></div>
   <div class="row">${runButtons(p)}</div></div>`;
@@ -523,11 +681,12 @@ function vidList(p) {
 function projCard(p) {
   const sd = SETUP.filter(([k]) => p.setup[k]).length, yl = ytLink(p), fl = fbLink(p);
   return `<div class="card proj" style="--pc:${esc(p.color)}">
-  <div class="row">${avatar(p)}<div class="grow"><b style="font-size:17px">${esc(p.name)}</b><div class="mut small">${esc(p.niche || 'টপিক ঠিক করা হয়নি')}${p.lang ? ' · ' + esc(p.lang) : ''}</div></div>
+  <div class="row">${avatar(p)}<div class="grow"><b style="font-size:17px">${esc(p.name)}</b><div class="mut small"><span>${esc(p.niche || 'টপিক ঠিক করা হয়নি')}</span>${p.lang ? ' · <span>' + esc(p.lang) + '</span>' : ''}</div></div>
    <button class="sm ghost" data-a="projEdit" data-id="${p.id}">এডিট</button></div>
   <div class="stats"><div><b class="num">${bn(p.yt.subs)}</b><span>সাবস্ক্রাইবার</span></div><div><b class="num">${bnc(p.yt.views)}</b><span>মোট ভিউ</span></div><div><b class="num">${bn(p.fb.fol)}</b><span>FB ফলোয়ার</span></div></div>
-  <div class="mut small">YouTube আপডেট: ${ago(p.yt.upd)} · Facebook: ${ago(p.fb.upd)} · ভিডিও ${bn(p.yt.videos)}টা</div>
+  <div class="mut small"><span>YouTube আপডেট:</span> <span>${ago(p.yt.upd)}</span> · <span>Facebook:</span> <span>${ago(p.fb.upd)}</span> · <span>ভিডিও ${bn(p.yt.videos)}টা</span></div>
   ${vidList(p)}
+  ${extraHTML(p)}
   ${p.fb.posts && p.fb.posts.length ? `<details><summary>Facebook-এর শেষ পোস্ট (${bn(p.fb.posts.length)})</summary>${p.fb.posts.map(x => `<div class="row small" style="border-bottom:1px solid var(--line);padding:6px 0"><span class="grow">${esc((x.m || '(ছবি/ভিডিও)').slice(0, 80))}</span><span class="mut num">👍${bnc(x.re)} 💬${bnc(x.co)} ↗${bnc(x.sh)}</span>${safeUrl(x.url) ? `<a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">খুলুন</a>` : ''}</div>`).join('')}</details>` : ''}
   ${ghLine(p)}
   <details><summary>সেটআপ চেকলিস্ট (${bn(sd)}/${bn(SETUP.length)})</summary>
@@ -556,7 +715,7 @@ function planCard(p) {
   b.push(`<button class="sm ghost" data-a="pDel" data-id="${id}">মুছুন</button>`);
   const sp = p.steps || {}, done = STEPS.filter(([k]) => sp[k]).length, pr = proj(p.proj);
   return `<div class="card proj" style="--pc:${esc(pr ? pr.color : '#888')}"><div class="row"><b class="grow">${esc(p.title)}</b><span class="tag">${ST[p.st] || ''}</span></div>
-  <div class="mut">${esc(pname(p.proj))} · <span class="num">${esc(p.date)}</span> · কাজ ${bn(done)}/${bn(STEPS.length)}</div>
+  <div class="mut"><span>${esc(pname(p.proj))}</span> · <span class="num">${esc(p.date)}</span> · <span>কাজ ${bn(done)}/${bn(STEPS.length)}</span></div>
   <div class="bar" style="margin:8px 0"><i style="width:${done / STEPS.length * 100}%"></i></div>
   <div class="row">${STEPS.map(([k, v]) => `<button class="sm ${sp[k] ? 'ok' : 'ghost'}" data-a="pStep" data-k="${k}" data-id="${id}">${sp[k] ? '✓ ' : ''}${v}</button>`).join('')}</div>
   <details style="margin-top:6px"><summary>স্ক্রিপ্ট ${p.script ? '(লেখা আছে)' : '(খালি)'}</summary>
@@ -590,7 +749,7 @@ function renderMoney() {
    <div class="two"><select name="proj">${projOpts('', true)}</select><input name="note" placeholder="কী বাবদ" maxlength="120"></div>
    <input name="date" type="date" value="${today()}">
    <button class="acc">+ হিসাবে যোগ করুন</button></form></div>
-  ${list.length ? list.map(m => `<div class="card row"><div class="grow"><b>${esc(m.note || (m.kind === 'in' ? 'আয়' : 'খরচ'))}</b><div class="mut">${esc(pname(m.proj))} · <span class="num">${esc(m.date)}</span></div></div>
+  ${list.length ? list.map(m => `<div class="card row"><div class="grow"><b>${esc(m.note || (m.kind === 'in' ? 'আয়' : 'খরচ'))}</b><div class="mut"><span>${esc(pname(m.proj))}</span> · <span class="num">${esc(m.date)}</span></div></div>
    <b class="num" style="color:${m.kind === 'in' ? 'var(--ok)' : 'var(--bad)'}">${m.kind === 'in' ? '+' : '−'}৳${bn(m.amt)}</b><button class="sm ghost" data-a="mDel" data-id="${m.id}">মুছুন</button></div>`).join('') : '<div class="card empty">এই মাসে কোনো হিসাব নেই</div>'}
   <h2 style="margin-top:18px">মাসিক সাবস্ক্রিপশন</h2>
   <div class="card"><div class="row"><span class="grow mut">মোট মাসিক খরচ</span><b class="num">৳${bn(sub)}</b></div>
@@ -605,6 +764,15 @@ function renderMore() {
     [db.set.lastBk && Date.now() - db.set.lastBk < 7 * 864e5, 'শেষ ৭ দিনে ব্যাকআপ নেওয়া'], [location.protocol === 'https:', 'নিরাপদ সংযোগ (https)']];
   const score = chk.filter(c => c[0]).length;
   $('more').innerHTML = `<h2>আরো</h2>
+  <div class="card"><b>🎨 রং, থিম ও ভাষা</b>
+   <label style="margin-top:8px">ভাষা / Language<select data-a="lang">${LANGS.map(([c, n]) => `<option value="${c}" ${c === LANG ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+   ${!['bn', 'en'].includes(LANG) && !localStorage.getItem('contentos_i18n_' + LANG) ? `<div class="note">এই ভাষার অনুবাদ এখনো নেই — এখন ইংরেজিতে দেখাচ্ছে। আপনার AI চাবি দিয়ে এক চাপে অনুবাদ করুন (১–২ মিনিট)।</div><button class="acc" data-a="translate">✨ AI দিয়ে এই ভাষায় অনুবাদ করুন</button>` : ''}
+   ${!['bn', 'en'].includes(LANG) && localStorage.getItem('contentos_i18n_' + LANG) ? `<button class="sm ghost" data-a="translate">অনুবাদ আবার করুন</button>` : ''}
+   <div class="mut small" style="margin:12px 0 6px">মূল রং</div>
+   <div class="row">${ACCENTS.map(([c, n]) => `<button class="swatch ${c === (UI.acc || ACCENTS[0][0]) ? 'on' : ''}" style="background:${c}" data-a="accent" data-c="${c}" aria-label="${n}" title="${n}"></button>`).join('')}</div>
+   <div class="mut small" style="margin:12px 0 6px">থিম</div>
+   <div class="seg">${[['auto', 'ফোনের মতো'], ['light', 'আলো'], ['dark', 'অন্ধকার']].map(([m, n]) => `<button type="button" class="${(UI.mode || 'auto') === m ? 'on' : ''}" data-a="mode" data-m="${m}">${n}</button>`).join('')}</div>
+  </div>
   <div class="card"><div class="row"><b class="grow">🛡️ নিরাপত্তা অবস্থা</b><b class="num" style="color:${score === chk.length ? 'var(--ok)' : 'var(--warn)'}">${bn(score)}/${bn(chk.length)}</b></div>
    <div class="bar" style="margin:8px 0"><i style="width:${score / chk.length * 100}%;background:${score === chk.length ? 'var(--ok)' : 'var(--warn)'}"></i></div>
    ${chk.map(([ok, t]) => `<div class="small">${ok ? '✅' : '⚠️'} ${t}</div>`).join('')}
@@ -640,7 +808,7 @@ function renderMore() {
    <p class="mut small">সার্ভার ফোনে n8n বা অন্য সার্ভার চললে এখান থেকে দেখা যাবে সেটা চালু কিনা, আর এক চাপে কাজ (ওয়ার্কফ্লো) চালানো যাবে। ঠিকানা অবশ্যই <code>https://</code> হতে হবে (ফ্রি: Cloudflare Tunnel বা Tailscale Funnel)।</p>
    <form data-form="server"><input name="url" type="url" placeholder="https://আপনার-সার্ভার-ঠিকানা" value="${esc(s.url)}">
     <div class="two"><input name="health" placeholder="চেক পাথ, যেমন /healthz" value="${esc(s.health)}"><button class="ghost">সেভ</button></div></form>
-   <div class="row" style="margin-top:8px"><span class="light ${s.last ? (s.last.ok ? 'on' : 'off') : ''}"></span><span class="grow mut small">${s.last ? (s.last.ok ? `চালু · ${bn(s.last.ms)} ms` : 'সাড়া নেই') + ' · ' + ago(s.last.t) : 'এখনো চেক হয়নি'}</span><button class="sm acc" data-a="srvCheck" ${s.url ? '' : 'disabled'}>চেক করুন</button></div>
+   <div class="row" style="margin-top:8px"><span class="light ${s.last ? (s.last.ok ? 'on' : 'off') : ''}"></span><span class="grow mut small">${s.last ? `<span>${s.last.ok ? 'চালু' : 'সাড়া নেই'}</span>${s.last.ok ? ` · ${bn(s.last.ms)} ms` : ''} · <span>${ago(s.last.t)}</span>` : 'এখনো চেক হয়নি'}</span><button class="sm acc" data-a="srvCheck" ${s.url ? '' : 'disabled'}>চেক করুন</button></div>
    <h3>এক চাপে কাজ (webhook)</h3>
    ${s.hooks.map(h => `<div class="row" style="margin-bottom:6px"><b class="grow">${esc(h.name)}</b><span class="mut small mono">${esc(h.path)}</span><button class="sm acc" data-a="hookRun" data-id="${h.id}">চালাও</button><button class="sm ghost" data-a="hookDel" data-id="${h.id}">মুছুন</button></div>`).join('') || '<p class="mut small">এখনো কিছু নেই</p>'}
    <form data-form="hook"><div class="two"><input name="name" placeholder="নাম (যেমন ভিডিও রেন্ডার)" required maxlength="40"><input name="path" placeholder="/webhook/…" required maxlength="200"></div><button class="ghost">+ যোগ করুন</button></form>
@@ -655,10 +823,10 @@ function renderMore() {
    <p class="mut small">ফ্রি APK চাইলে: <a href="https://www.pwabuilder.com/" target="_blank" rel="noopener noreferrer">pwabuilder.com</a> → ঠিকানা দিন <code>${esc(APP_URL)}</code> → Package for stores → Android → Download।</p>
    <div class="row"><span class="grow mut small">ভার্সন ${VERSION}</span><button class="sm ghost" data-a="update">আপডেট চেক</button></div>
   </div>
-  <div class="card"><div class="row"><b class="grow">⭐ লাইসেন্স</b><span class="pill ${isPro() ? 'done' : ''}">${isPro() ? 'Pro' : lic && lic.expired ? 'মেয়াদ শেষ' : 'ফ্রি'}</span></div>
-   ${isPro() ? `<p class="mut small">নাম: ${esc(lic.n)} · ${lic.e ? 'মেয়াদ: ' + esc(lic.e) : 'আজীবন'} — যত খুশি চ্যানেল।</p><button class="sm ghost" data-a="licRemove">লাইসেন্স সরান</button>`
-   : `<p class="mut small">ফ্রি ভার্সনে ${bn(FREE_CH)}টা চ্যানেল। বেশি চ্যানেলের জন্য Pro লাইসেন্স চাবি বসান।</p>
-   <form data-form="lic"><div class="two"><input name="k" maxlength="600" placeholder="COS1.…" autocomplete="off"><button class="acc">চালু করুন</button></div></form>`}
+  <div class="card"><div class="row"><b class="grow">⭐ প্ল্যান ও সাবস্ক্রিপশন</b><span class="pill ${curPlan().id !== 'free' ? 'done' : ''}">${esc(curPlan().name)}</span></div>
+   <p class="mut small">${chLimit() ? `${bn(db.projects.length)}/${bn(chLimit())}টা চ্যানেল ব্যবহার হচ্ছে।` : 'যত খুশি চ্যানেল।'}${lic && !lic.expired ? ` লাইসেন্স: ${esc(lic.n)} · ${lic.e ? 'মেয়াদ ' + esc(lic.e) + ' পর্যন্ত' : 'আজীবন'}` : ''}${lic && lic.expired ? ' লাইসেন্সের মেয়াদ শেষ — নতুন করুন।' : ''}</p>
+   <div class="row"><button class="acc" data-a="plans">সব প্ল্যান ও দাম দেখুন</button>${lic ? '<button class="sm ghost" data-a="licRemove">লাইসেন্স সরান</button>' : ''}</div>
+   ${lic && !lic.expired ? '' : `<form data-form="lic" style="margin-top:10px"><div class="two"><input name="k" maxlength="600" placeholder="লাইসেন্স চাবি COS1.…" autocomplete="off"><button class="ghost">চালু করুন</button></div></form>`}
   </div>
   <div class="card"><b>ℹ️ অ্যাপ সম্পর্কে</b>
    <p class="mut small">Content OS — সব চ্যানেল, পেজ, অটোমেশন আর AI এক জায়গায়। প্রত্যেক ব্যবহারকারীর তথ্য শুধু তার নিজের ফোনে থাকে।</p>
@@ -682,7 +850,7 @@ function openDlg(title, html) { $('dlgT').textContent = title; $('dlgB').innerHT
 function projForm(p) {
   const isNew = !p; p = p || newProject({color: COLORS[db.projects.length % COLORS.length]});
   const fbTok = !!db.sec.fb[p.id];
-  openDlg(isNew ? 'নতুন চ্যানেল' : p.name + ' — এডিট', `<form data-form="proj" data-id="${p.id}" data-new="${isNew ? 1 : ''}">
+  openDlg(isNew ? 'নতুন চ্যানেল' : p.name + ' — ' + trS('এডিট'), `<form data-form="proj" data-id="${p.id}" data-new="${isNew ? 1 : ''}">
   <label>নাম<input name="name" required maxlength="60" value="${esc(p.name)}" placeholder="যেমন My Story Channel"></label>
   ${isNew ? `<label>কী ধরনের চ্যানেল (টপিক আর কমান্ড নিজে বসবে)<select name="tpl">${Object.entries(TPL).map(([k, t]) => `<option value="${k}">${t.n}</option>`).join('')}</select></label>` : ''}
   <div class="two"><label>টপিক / নিশ<input name="niche" maxlength="80" value="${esc(p.niche)}" placeholder="যেমন ইতিহাস ডকুমেন্টারি"></label><label>ভাষা<input name="lang" maxlength="30" value="${esc(p.lang)}" placeholder="English / বাংলা"></label></div>
@@ -720,7 +888,7 @@ async function act(a, el) {
   const id = el.dataset.id, p = id ? proj(id) : null;
   switch (a) {
     case 'dlgClose': $('dlg').close(); return;
-    case 'projNew': if (!canAddChannel()) { toast(`ফ্রি ভার্সনে ${bn(FREE_CH)}টা চ্যানেল — বেশির জন্য Pro লাইসেন্স লাগবে`, 4000); go('more'); return; } projForm(null); return;
+    case 'projNew': if (!canAddChannel()) { toast(`আপনার প্ল্যানে ${bn(chLimit())}টা চ্যানেল — বেশির জন্য প্ল্যান বড় করুন`, 4000); plansDlg(); return; } projForm(null); return;
     case 'projEdit': projForm(p); return;
     case 'projRefresh': el.disabled = true; await refreshProject(p); save(); render(); return;
     case 'projDel':
@@ -748,7 +916,7 @@ async function act(a, el) {
     case 'secSave': {
       if (!cKey) { toast('আগে PIN চালু করুন'); return; }
       const k = el.dataset.k, inp = document.querySelector(`[data-sec="${k}"]`), v = inp.value.trim();
-      if (!v) { if (db.sec[k] && confirm('এই চাবি মুছে দেবেন?')) { db.sec[k] = ''; toast('মুছে ফেলা হয়েছে'); break; } toast('ঘরে চাবি লিখুন'); return; }
+      if (!v) { if (db.sec[k] && ask('এই চাবি মুছে দেবেন?')) { db.sec[k] = ''; toast('মুছে ফেলা হয়েছে'); break; } toast('ঘরে চাবি লিখুন'); return; }
       if (v.length > 300 || /\s/.test(v)) { toast('চাবি ঠিক নেই'); return; }
       db.sec[k] = v; toast('চাবি নিরাপদে সেভ হয়েছে'); await save(); render();
       if (k === 'yt' || k === 'gh') refreshAll();
@@ -767,7 +935,7 @@ async function act(a, el) {
     case 'aiKeySave': {
       if (!cKey) { toast('আগে "আরো"-তে PIN চালু করুন'); return; }
       const k = aiCfg().k, v = (document.querySelector('[data-aikey]') || {}).value?.trim() || '';
-      if (!v) { if (db.sec.ai[k] && confirm('এই AI-এর চাবি মুছে দেবেন?')) { delete db.sec.ai[k]; toast('মুছে ফেলা হয়েছে'); break; } toast('ঘরে চাবি লিখুন'); return; }
+      if (!v) { if (db.sec.ai[k] && ask('এই AI-এর চাবি মুছে দেবেন?')) { delete db.sec.ai[k]; toast('মুছে ফেলা হয়েছে'); break; } toast('ঘরে চাবি লিখুন'); return; }
       if (v.length > 400 || /\s/.test(v)) { toast('চাবি ঠিক নেই'); return; }
       db.sec.ai[k] = v; toast('AI চাবি নিরাপদে সেভ হয়েছে ✓'); break;
     }
@@ -824,9 +992,21 @@ async function act(a, el) {
       setTimeout(() => URL.revokeObjectURL(a2.href), 5000); db.set.lastBk = Date.now(); toast('ব্যাকআপ ডাউনলোড হয়েছে'); break;
     }
     case 'bkUp': $('fileIn').click(); return;
-    case 'update':
-      try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch (e) {}
-      toast('নতুন ভার্সন থাকলে আবার খুললেই চলে আসবে'); setTimeout(() => location.reload(), 1200); return;
+    case 'update': checkUpdate(true); return;
+    case 'plans': plansDlg(); return;
+    case 'bill': billing = el.dataset.b === 'year' ? 'year' : 'month'; plansDlg(); return;
+    case 'buy': { const u = safeUrl((PLANS.buy || {}).url); if (u) window.open(u, '_blank', 'noopener'); else toast('বিক্রি শীঘ্রই শুরু হবে'); return; }
+    case 'accent': UI.acc = el.dataset.c; saveUI(); applyTheme(); renderMore(); return;
+    case 'mode': UI.mode = el.dataset.m; saveUI(); applyTheme(); renderMore(); return;
+    case 'translate': {
+      const name = (LANGS.find(l => l[0] === LANG) || [0, LANG])[1];
+      if (!aiCfg().key) { toast('আগে AI ট্যাবে একটা AI চাবি বসান (Gemini ফ্রি)', 4000); go('ai'); return; }
+      el.disabled = true;
+      try { const n = await translateUI(LANG, name); toast(`অনুবাদ শেষ ✓ (${n})`); setTimeout(() => location.reload(), 800); }
+      catch (e) { el.disabled = false; toast('অনুবাদ হয়নি: ' + e.message, 5000); }
+      return;
+    }
+    case 'exDel': p.extra = (p.extra || []).filter(x => x.id != el.dataset.x); break;
     case 'wipe':
       if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'নিশ্চিত? সব মুছে যাবে — আবার চাপুন'; return; }
       localStorage.removeItem(KEY); location.reload(); return;
@@ -849,7 +1029,7 @@ async function onForm(f) {
       if (g('ytsubs') !== '') p.yt.subs = +g('ytsubs') || 0;
       p.fb.id = g('fbid'); p.fb.url = fu; if (g('fbfol') !== '') p.fb.fol = +g('fbfol') || 0;
       const tok = g('fbtok'); if (tok && cKey) db.sec.fb[p.id] = tok;
-      const tp = TPL[g('tpl')]; if (isNew && tp) { p.niche ||= tp.niche; p.lang ||= tp.lang; p.prompt ||= tplPrompt(); }
+      const tp = TPL[g('tpl')]; if (isNew && tp) { p.niche ||= trS(tp.niche); p.lang ||= trS(tp.lang); p.prompt ||= tplPrompt(); }
       if (p.prompt) p.setup.cmd = 1;
       if (isNew) db.projects.push(p);
       $('dlg').close(); toast(isNew ? 'চ্যানেল যোগ হয়েছে' : 'সেভ হয়েছে'); break;
@@ -875,7 +1055,7 @@ async function onForm(f) {
     case 'onbCh': {
       const tp = TPL[g('tpl')] || TPL.custom, h = g('yt'), fb = g('fb');
       if (fb && !safeUrl(fb)) { toast('Facebook লিংক ঠিক নেই'); return; }
-      db.projects.push(newProject({name: g('name'), niche: tp.niche, lang: tp.lang, prompt: tplPrompt(), setup: {cmd: 1},
+      db.projects.push(newProject({name: g('name'), niche: trS(tp.niche), lang: trS(tp.lang), prompt: tplPrompt(), setup: {cmd: 1},
         yt: {handle: h && !h.startsWith('@') ? '@' + h : h}, fb: {url: fb}}));
       db.set.onb = 1; db.set.seenV = VERSION; $('dlg').close(); toast('সব তৈরি! এবার "আজ শুরু করো" চাপুন 🎉', 3500); go('home'); break;
     }
@@ -900,6 +1080,19 @@ async function onForm(f) {
         out.innerHTML = r.length ? `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px">${r.map(x => safeUrl(x.u) ? `<a href="${esc(safeUrl(x.u))}" target="_blank" rel="noopener noreferrer"><img src="${esc(x.img)}" alt="${esc(x.by)}" loading="lazy" referrerpolicy="no-referrer" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px"></a>` : '').join('')}</div><p class="mut small">ছবি চাপলে Pexels-এ খুলবে, সেখান থেকে ফ্রি ডাউনলোড করুন।</p>` : '<p class="mut small">কিছু পাওয়া যায়নি</p>';
       } catch (e) { out.innerHTML = `<p class="mut small">সমস্যা: ${esc(e.message)}</p>`; }
       return;
+    }
+    case 'plansEdit': {
+      const J = JSON.parse(JSON.stringify(PLANS)); J.currency = g('cur') || J.currency; J.buy = {...(J.buy || {}), url: g('url')};
+      J.plans.forEach(x => { const m = g('m_' + x.id), y = g('y_' + x.id); x.price = {month: m === '' ? null : +m, year: y === '' ? null : +y}; x.channels = +g('c_' + x.id) || 0; });
+      const ok = await copy(JSON.stringify(J, null, 2)); toast(ok ? 'কপি হয়েছে — GitHub-এ সব মুছে পেস্ট করে Commit করুন' : 'কপি হয়নি', 4000);
+      window.open('https://github.com/ahmadjobair777-hub/content-os/edit/main/plans.json', '_blank', 'noopener'); return;
+    }
+    case 'extra': {
+      const p = proj(f.dataset.id); if (!p) return; const type = g('type') === 'fb' ? 'fb' : 'yt', ref = g('ref');
+      const x = {id: nid(), type, name: g('name'), subs: +g('subs') || 0, views: 0, handle: '', cid: '', url: '', upd: 0};
+      if (type === 'yt') { if (/^UC[\w-]{20,}$/.test(ref)) x.cid = ref; else if (safeUrl(ref)) { const mm = ref.match(/channel\/(UC[\w-]+)|\/(@[\w.-]+)/); if (mm) { x.cid = mm[1] || ''; x.handle = mm[2] || ''; } else x.url = safeUrl(ref); } else x.handle = ref.startsWith('@') ? ref : '@' + ref; }
+      else { if (safeUrl(ref)) x.url = safeUrl(ref); else x.url = 'https://www.facebook.com/' + encodeURIComponent(ref); }
+      (p.extra ||= []).push(x); toast('যোগ হয়েছে'); if (type === 'yt' && db.sec.yt) { try { await extraRefresh(p); } catch (e) {} } break;
     }
     case 'script': { const x = db.plan.find(q => q.id == f.dataset.id); x.script = f.querySelector('textarea').value; x.steps = x.steps || {}; if (x.script.trim()) x.steps.s = true; toast('স্ক্রিপ্ট সেভ হয়েছে'); break; }
     case 'plan': if (!g('proj')) { toast('আগে চ্যানেল যোগ করুন'); return; }
@@ -943,6 +1136,7 @@ function bind() {
     if (el.dataset.a === 'setup') act('setup', el);
     if (el.dataset.a === 'mMonth') { mMonth = el.value || month(); renderMoney(); }
     if (el.dataset.a === 'lockMin') { db.set.lockMin = +el.value || 5; save(); render(); }
+    if (el.dataset.a === 'lang') { UI.lang = el.value; saveUI(); location.reload(); return; }
     if (el.dataset.a === 'aiProv') { db.ai.prov = PROV[el.value] ? el.value : 'gemini'; save(); renderAI(); }
     if (el.dataset.a === 'aiModel') { db.ai.models[aiCfg().k] = el.value.trim().slice(0, 120); save(); }
     if (el.dataset.a === 'aiBase') { const v = el.value.trim(); if (v && !/^https:\/\//.test(v)) { toast('ঠিকানা https:// দিয়ে শুরু হতে হবে'); return; } db.ai.base = v; save(); }
@@ -950,13 +1144,15 @@ function bind() {
   });
   document.body.addEventListener('submit', e => { const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault(); if (db) onForm(f); });
   $('bRefreshAll').addEventListener('click', () => refreshAll());
+  $('bUpd').addEventListener('click', doUpdate);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && db) checkUpdate(); });
   $('bLock').addEventListener('click', lockNow);
   $('fileIn').addEventListener('change', async e => {
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
     if (file.size > 5e6) { toast('ফাইল খুব বড়'); return; }
     try {
       const d = JSON.parse(await file.text());
-      if (!confirm('এই ফাইল দিয়ে এখনকার সব তথ্য বদলে যাবে। চালিয়ে যাবেন?')) return;
+      if (!ask('এই ফাইল দিয়ে এখনকার সব তথ্য বদলে যাবে। চালিয়ে যাবেন?')) return;
       if (d.enc) { localStorage.setItem(KEY, JSON.stringify(d)); location.reload(); return; }
       if (!d.projects && !d.acc) throw 0;
       db = migrate(d); await save(); render(); toast('তথ্য ফেরত এসেছে');
@@ -968,10 +1164,13 @@ async function start() {
   bind(); render(); go(location.hash.slice(1) || 'home');
   if (!db.set.onb && !db.projects.length) onboard(1);
   else if (db.set.seenV !== VERSION) { db.set.onb = 1; db.set.seenV = VERSION; save(); showChanges(); }
+  loadPlans().then(() => { if (db) renderMore(); });
+  checkUpdate(); clearInterval(start.iv); start.iv = setInterval(checkUpdate, 30 * 60000);
   const stale = db.projects.some(p => Date.now() - Math.max(p.yt.upd || 0, (p.gh || {}).upd || 0) > 3 * 3600e3);
   if ((db.sec.yt || db.sec.gh) && stale && navigator.onLine) refreshAll(true);
 }
 async function boot() {
+  applyTheme(); applyLang(); hello();
   const raw = readRaw();
   if (raw && raw.enc) { showLock(); return; }
   db = migrate(raw); await save(); start();
@@ -980,7 +1179,7 @@ $('fUnlock').addEventListener('submit', e => { e.preventDefault(); unlock($('pin
 $('bForgot').addEventListener('click', e => {
   const b = e.currentTarget;
   if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'PIN ছাড়া খোলা যায় না। ব্যাকআপ ফাইল না থাকলে সব মুছে নতুন শুরু করতে হবে। সব মুছতে আবার চাপুন।'; return; }
-  if (!confirm('সত্যিই সব মুছে নতুন শুরু করবেন?')) return;
+  if (!ask('সত্যিই সব মুছে নতুন শুরু করবেন?')) return;
   localStorage.removeItem(KEY); localStorage.removeItem(LOCKKEY); location.reload();
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,0 +1,15 @@
+{
+  "currency": "BDT",
+  "symbols": {"BDT": "৳", "USD": "$", "INR": "₹", "EUR": "€"},
+  "buy": {"text": "কিনতে যোগাযোগ করুন", "url": ""},
+  "plans": [
+    {"id": "free", "name": "Free", "channels": 2, "price": {"month": 0, "year": 0},
+     "features": ["২টা চ্যানেল", "AI সহকারী (নিজের চাবি দিয়ে)", "দৈনিক অটোমেশন বোর্ড", "প্ল্যান ও হিসাব"]},
+    {"id": "starter", "name": "Starter", "channels": 5, "price": {"month": null, "year": null},
+     "features": ["৫টা চ্যানেল", "সব ফ্রি ফিচার", "প্রতিযোগী ও স্টক খোঁজা", "সাপোর্ট"]},
+    {"id": "pro", "name": "Pro", "channels": 0, "popular": true, "price": {"month": null, "year": null},
+     "features": ["যত খুশি চ্যানেল", "সব ফিচার", "নতুন ফিচার সবার আগে", "দ্রুত সাপোর্ট"]},
+    {"id": "agency", "name": "Agency", "channels": 0, "price": {"month": null, "year": null},
+     "features": ["অনেক ক্লায়েন্টের চ্যানেল", "সব Pro ফিচার", "সেটআপে সরাসরি সাহায্য", "সবচেয়ে দ্রুত সাপোর্ট"]}
+  ]
+}

@@ -6,21 +6,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://images.pexels.com https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com; connect-src 'self' https:; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta name="theme-color" content="#ff4f00">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
 <meta name="description" content="সব YouTube চ্যানেল, Facebook পেজ আর অটোমেশন এক জায়গায়">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Content OS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<script src="i18n-en.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <div id="lock" role="dialog" aria-modal="true" aria-labelledby="lockT">
   <div class="box">
-    <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+    <svg width="64" height="64" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="rgba(255,255,255,.16)"/><rect x="10" y="14" width="12" height="9" rx="2" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M13 14v-2.5a3 3 0 0 1 6 0V14" fill="none" stroke="#fff" stroke-width="1.8"/></svg>
     <h1 id="lockT">Content OS</h1>
     <div>খুলতে আপনার PIN দিন</div>
     <form id="fUnlock">
@@ -33,19 +35,21 @@
 </div>
 
 <header id="hdr">
-  <div class="hrow">
+  <div class="appbar">
+    <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M12 10.5v11l9-5.5z" fill="#fff"/></svg></span>
     <h1>Content OS</h1>
-    <button class="hbtn" id="bRefreshAll" type="button" aria-label="সব সংখ্যা আপডেট"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
-    <button class="hbtn hide" id="bLock" type="button" aria-label="এখনই লক"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button>
+    <button class="hbtn" id="bRefreshAll" type="button" aria-label="সব সংখ্যা আপডেট" title="সব সংখ্যা আপডেট"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+    <button class="hbtn hide" id="bLock" type="button" aria-label="এখনই লক" title="এখনই লক"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button>
   </div>
-  <p>সব চ্যানেল, পেজ আর অটোমেশন এক জায়গায়</p>
+  <div class="hello"><b id="hHello">স্বাগতম</b><span id="hDate"></span></div>
   <div class="read">
-    <div><b class="num" id="rDone">০/০</b><span>আজকের কাজ শেষ</span></div>
-    <div><b class="num" id="rCh">০</b><span>চ্যানেল</span></div>
-    <div><b class="num" id="rFol">০</b><span>মোট ফলোয়ার</span></div>
-    <div><b class="num" id="rBal">০</b><span>এই মাসের লাভ (৳)</span></div>
+    <div><i class="ic ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><b class="num" id="rDone">0/0</b><span>আজকের কাজ শেষ</span></div>
+    <div><i class="ic yt"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 9v6l5-3z"/><rect x="2.5" y="5" width="19" height="14" rx="4" fill="none" stroke="currentColor" stroke-width="2"/></svg></i><b class="num" id="rCh">0</b><span>চ্যানেল</span></div>
+    <div><i class="ic fb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20c-.5-2.4-1.8-4-3.6-4.9"/></svg></i><b class="num" id="rFol">0</b><span>মোট ফলোয়ার</span></div>
+    <div><i class="ic acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg></i><b class="num" id="rBal">0</b><span>এই মাসের লাভ</span></div>
   </div>
 </header>
+<div id="updBar" class="updbar hide" role="status"><span>নতুন আপডেট এসেছে</span><button type="button" id="bUpd">এখনই আপডেট করুন</button></div>
 
 <main>
 <section id="home" class="on"></section>
