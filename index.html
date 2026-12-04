@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ff4f00">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Content OS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: calm control room, plain Bengali, one-hand phone use
+IDEA: a pocket control panel — one dial-like readout, switches below
+PICTURE: the live status board at top: balance + counts on an orange band
+COLOUR and TYPE: aluminium, black, orange pointer #ff4f00; Hind Siliguri + Geist numbers
+LAYOUT: top readout band, sections as screens, fixed bottom tab bar
+*/
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1e1f22);--ink:light-dark(#0b0b0d,#f1f1f3);--mut:light-dark(#5d6067,#a3a6ad);--line:light-dark(#d5d7db,#2c2e33);--acc:#ff4f00;--ok:#0f9d58;--bad:#d93025}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hind Siliguri",system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+.num{font-family:Geist,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+header{background:var(--acc);color:#fff;padding:18px max(5vw,16px) 22px}
+header h1{margin:0;font:700 22px/1.1 Geist,sans-serif;letter-spacing:-.01em}
+header p{margin:2px 0 14px;opacity:.9;font-size:14px}
+.read{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.read div{background:rgba(0,0,0,.16);border-radius:12px;padding:10px}
+.read b{display:block;font:700 clamp(18px,5vw,26px)/1.1 Geist,sans-serif}
+.read span{font-size:13px;opacity:.95}
+main{max-width:760px;margin:0 auto;padding:18px max(4vw,14px)}
+section{display:none}section.on{display:block}
+h2{font-size:21px;margin:4px 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.tag{font-size:13px;padding:2px 9px;border-radius:99px;background:var(--bg);color:var(--mut);white-space:nowrap}
+.tag.yt{background:#ff000018;color:#c00}.tag.fb{background:#1877f218;color:#1877f2}.tag.cl{background:#ff4f0018;color:var(--acc)}
+.mut{color:var(--mut);font-size:14px}
+form{display:grid;gap:8px}
+input,select,textarea{font:16px "Hind Siliguri",sans-serif;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;min-height:44px}
+textarea{min-height:110px;font-family:Geist,monospace;font-size:13px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+button{font:600 15px "Hind Siliguri",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--ink);color:var(--bg);cursor:pointer}
+button.acc{background:var(--acc);color:#fff}button.ghost{background:transparent;color:var(--mut);border:1px solid var(--line)}
+button.ok{background:var(--ok);color:#fff}button.no{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.sm{min-height:36px;padding:0 12px;font-size:14px}
+details summary{cursor:pointer;font-weight:600;padding:6px 0}
+.bar{height:8px;border-radius:9px;background:var(--bg);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.empty{text-align:center;color:var(--mut);padding:22px}
+nav{position:fixed;inset:auto 0 0 0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;color:var(--mut);border-radius:0;min-height:62px;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav button svg{width:22px;height:22px}
+nav button.on{color:var(--acc)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:420px){.read{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Content OS</h1>
+  <p>সব পেজ, চ্যানেল আর হিসাব এক জায়গায়</p>
+  <div class="read">
+    <div><b class="num" id="rBal">0</b><span>মোট লাভ (৳)</span></div>
+    <div><b class="num" id="rAcc">0</b><span>অ্যাকাউন্ট</span></div>
+    <div><b class="num" id="rWait">0</b><span>অনুমতির অপেক্ষায়</span></div>
+    <div><b class="num" id="rFol">0</b><span>মোট ফলোয়ার</span></div>
+  </div>
+</header>
+
+<main>
+<section id="home" class="on">
+  <h2>আজকের অবস্থা</h2>
+  <div id="homeWait"></div>
+  <h2 style="margin-top:18px">চ্যানেল ও পেজ</h2>
+  <div id="homeAcc"></div>
+  <p class="mut" id="sampleNote">এগুলো নমুনা তথ্য। নিজের অ্যাকাউন্ট যোগ করে নমুনা মুছে দিন (সেটিংস)।</p>
+</section>
+
+<section id="acc">
+  <h2>অ্যাকাউন্ট</h2>
+  <div class="card"><form id="fAcc">
+    <div class="two">
+      <select id="aType"><option value="yt">YouTube চ্যানেল</option><option value="fb">Facebook পেজ</option><option value="cl">ক্লাউড / সাবস্ক্রিপশন</option></select>
+      <input id="aName" placeholder="নাম" required>
+    </div>
+    <div class="two">
+      <input id="aFol" type="number" inputmode="numeric" placeholder="ফলোয়ার / সাবস্ক্রাইবার">
+      <input id="aTopic" placeholder="মূল টপিক">
+    </div>
+    <input id="aLink" placeholder="লিংক (ঐচ্ছিক)">
+    <button class="acc">+ অ্যাকাউন্ট যোগ করুন</button>
+  </form></div>
+  <div id="accList"></div>
+</section>
+
+<section id="plan">
+  <h2>ভিডিও প্ল্যান ও অনুমতি</h2>
+  <div class="card"><form id="fPlan">
+    <input id="pTitle" placeholder="ভিডিওর টপিক / টাইটেল" required>
+    <div class="two"><select id="pAcc"></select><input id="pDate" type="date"></div>
+    <button class="acc">+ প্ল্যানে যোগ করুন</button>
+  </form></div>
+  <div class="row" style="margin-bottom:10px" id="pFilter"></div>
+  <div id="planList"></div>
+</section>
+
+<section id="money">
+  <h2>হিসাব-কিতাব</h2>
+  <div class="card"><form id="fMoney">
+    <div class="two">
+      <select id="mKind"><option value="in">আয়</option><option value="out">খরচ</option></select>
+      <input id="mAmt" type="number" inputmode="decimal" placeholder="টাকা (৳)" required>
+    </div>
+    <div class="two"><select id="mAcc"></select><input id="mNote" placeholder="কী বাবদ"></div>
+    <button class="acc">+ হিসাবে যোগ করুন</button>
+  </form></div>
+  <div class="card" id="moneySum"></div>
+  <div id="moneyList"></div>
+</section>
+
+<section id="set">
+  <h2>সেটিংস</h2>
+  <div class="card">
+    <b>ব্যাকআপ</b>
+    <p class="mut">সব তথ্য কপি করে রাখুন। নতুন ফোনে নিচের বক্সে পেস্ট করলে সব ফিরে আসবে।</p>
+    <div class="row"><button id="bCopy">সব তথ্য কপি</button><button class="ghost" id="bLoad">পেস্ট করা তথ্য লোড</button></div>
+    <textarea id="tBack" style="margin-top:8px" placeholder="এখানে ব্যাকআপ পেস্ট করুন"></textarea>
+  </div>
+  <div class="card">
+    <b>নমুনা তথ্য</b>
+    <p class="mut">শুরুর উদাহরণগুলো মুছে খালি অ্যাপ দিয়ে শুরু করুন।</p>
+    <button class="no" id="bClear">সব মুছে নতুন শুরু</button>
+  </div>
+  <div class="card">
+    <b>পরের ধাপ (আসছে)</b>
+    <p class="mut">YouTube API, Facebook API আর আপনার n8n যুক্ত হলে স্ক্রিপ্ট AI দিয়ে লেখা হবে, ভিডিও নিজে থেকে আপলোড হবে, আর ফলোয়ার, ভিউ আর আয় নিজে থেকে আপডেট হবে।</p>
+  </div>
+</section>
+</main>
+
+<nav id="nav">
+  <button data-s="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>হোম</button>
+  <button data-s="acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20c-.5-2.4-1.8-4-3.6-4.9"/></svg>অ্যাকাউন্ট</button>
+  <button data-s="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15l2.5 2L16 13"/></svg>প্ল্যান</button>
+  <button data-s="money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="6" width="19" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.8"/><path d="M6 9.5v6M18 9.5v6"/></svg>হিসাব</button>
+  <button data-s="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>সেটিংস</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const KEY='contentos_v1';
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const sample={sample:true,acc:[
+ {id:1,type:'fb',name:'Ibrahim 360',fol:12500,topic:'মালয়েশিয়ায় কাজ ও জীবন',link:''},
+ {id:2,type:'yt',name:'AI কার্টুন চ্যানেল',fol:850,topic:'বাচ্চাদের কার্টুন গল্প',link:''},
+ {id:3,type:'cl',name:'Claude Pro',fol:0,topic:'ভিডিও স্ক্রিপ্ট ও অটোমেশন',link:''}],
+ plan:[
+ {id:11,title:'মালয়েশিয়ার মলে একদিন',acc:1,date:today(),st:'wait'},
+ {id:12,title:'চাঁদে খরগোশের অভিযান',acc:2,date:today(),st:'ok'},
+ {id:13,title:'নতুন ভিসা আপডেট',acc:1,date:today(),st:'idea'}],
+ money:[
+ {id:21,kind:'in',amt:3500,acc:1,note:'পেজ বোনাস',date:today()},
+ {id:22,kind:'out',amt:2300,acc:3,note:'মাসিক সাবস্ক্রিপশন',date:today()}]};
+let db;
+try{db=JSON.parse(localStorage.getItem(KEY))||structuredClone(sample)}catch(e){db=structuredClone(sample)}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const bn=n=>Number(n||0).toLocaleString('bn-BD');
+const $=id=>document.getElementById(id);
+const nid=()=>Date.now()+Math.floor(Math.random()*999);
+const TL={yt:'YouTube',fb:'Facebook',cl:'ক্লাউড'};
+const ST={idea:'আইডিয়া',wait:'অনুমতির অপেক্ষায়',ok:'অনুমোদিত',done:'পোস্ট হয়েছে',no:'বাতিল'};
+const STEPS=[['s','স্ক্রিপ্ট'],['v','ভয়েস'],['m','ভিডিও'],['t','থাম্বনেইল'],['u','আপলোড']];
+let filter='all';
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1600)}
+const accName=id=>(db.acc.find(a=>a.id==id)||{}).name||'—';
+
+function planCard(p){
+ const b=[];
+ if(p.st==='idea')b.push(`<button class="sm" data-a="send" data-id="${p.id}">অনুমতির জন্য পাঠান</button>`);
+ if(p.st==='wait')b.push(`<button class="sm ok" data-a="ok" data-id="${p.id}">অনুমতি দিন</button><button class="sm no" data-a="no" data-id="${p.id}">বাতিল</button>`);
+ if(p.st==='ok')b.push(`<button class="sm" data-a="done" data-id="${p.id}">পোস্ট হয়েছে</button>`);
+ b.push(`<button class="sm ghost" data-a="delp" data-id="${p.id}">মুছুন</button>`);
+ const sp=p.steps||{};
+ const pipe=STEPS.map(([k,v])=>`<button class="sm ${sp[k]?'ok':'ghost'}" data-a="step" data-k="${k}" data-id="${p.id}">${sp[k]?'✓ ':''}${v}</button>`).join('');
+ const done=STEPS.filter(([k])=>sp[k]).length;
+ return `<div class="card"><div class="row"><b class="grow">${esc(p.title)}</b><span class="tag">${ST[p.st]}</span></div>
+ <div class="mut">${esc(accName(p.acc))} · <span class="num">${esc(p.date)}</span> · কাজ ${bn(done)}/${bn(STEPS.length)}</div>
+ <div class="bar" style="margin:8px 0"><i style="width:${done/STEPS.length*100}%"></i></div>
+ <div class="row">${pipe}</div>
+ <details style="margin-top:6px"><summary>স্ক্রিপ্ট ${p.script?'(লেখা আছে)':'(খালি)'}</summary>
+ <form class="sc" data-id="${p.id}"><textarea name="t" style="font-family:'Hind Siliguri',sans-serif;font-size:15px;min-height:160px" placeholder="এখানে ভিডিওর স্ক্রিপ্ট লিখুন বা পেস্ট করুন">${esc(p.script||'')}</textarea><button class="sm">স্ক্রিপ্ট সেভ</button></form></details>
+ <div class="row" style="margin-top:8px">${b.join('')}</div></div>`;
+}
+function accCard(a,full){
+ const n=db.plan.filter(p=>p.acc==a.id&&p.st!=='no').length;
+ const inc=db.money.filter(m=>m.acc==a.id).reduce((s,m)=>s+(m.kind==='in'?+m.amt:-m.amt),0);
+ return `<div class="card"><div class="row"><span class="tag ${a.type}">${TL[a.type]}</span><b class="grow">${esc(a.name)}</b>
+ ${a.type!=='cl'?`<span class="num">${bn(a.fol)}</span><span class="mut">ফলোয়ার</span>`:''}</div>
+ <div class="mut">টপিক: ${esc(a.topic||'ঠিক করা হয়নি')} · প্ল্যানে ${bn(n)}টি ভিডিও · হিসাব <span class="num">৳${bn(inc)}</span></div>
+ ${full?`<div class="row" style="margin-top:8px">${a.link?`<a class="sm" href="${esc(a.link)}" target="_blank" rel="noopener">খুলুন</a>`:''}
+ <button class="sm ghost" data-a="fol" data-id="${a.id}">ফলোয়ার আপডেট</button><button class="sm ghost" data-a="topic" data-id="${a.id}">টপিক বদল</button><button class="sm no" data-a="dela" data-id="${a.id}">মুছুন</button></div>
+ <form class="ed" data-id="${a.id}" hidden style="margin-top:8px"><div class="two"><input name="v"><button class="sm">সেভ</button></div></form>`:''}</div>`;
+}
+function render(){
+ const bal=db.money.reduce((s,m)=>s+(m.kind==='in'?+m.amt:-m.amt),0);
+ const wait=db.plan.filter(p=>p.st==='wait');
+ $('rBal').textContent=bn(bal);$('rAcc').textContent=bn(db.acc.length);$('rWait').textContent=bn(wait.length);
+ $('rFol').textContent=bn(db.acc.reduce((s,a)=>s+(+a.fol||0),0));
+ $('sampleNote').hidden=!db.sample;
+ $('homeWait').innerHTML=wait.length?wait.map(planCard).join(''):'<div class="card empty">অনুমতির জন্য কিছু অপেক্ষায় নেই</div>';
+ $('homeAcc').innerHTML=db.acc.length?db.acc.map(a=>accCard(a,false)).join(''):'<div class="card empty">এখনো কোনো অ্যাকাউন্ট নেই</div>';
+ $('accList').innerHTML=db.acc.length?db.acc.map(a=>accCard(a,true)).join(''):'<div class="card empty">উপরে প্রথম অ্যাকাউন্ট যোগ করুন</div>';
+ const opts=db.acc.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('');
+ $('pAcc').innerHTML=opts||'<option value="">আগে অ্যাকাউন্ট যোগ করুন</option>';
+ $('mAcc').innerHTML='<option value="">সাধারণ</option>'+opts;
+ $('pFilter').innerHTML=[['all','সব'],...Object.entries(ST)].map(([k,v])=>`<button class="sm ${filter===k?'acc':'ghost'}" data-f="${k}">${v}</button>`).join('');
+ const pl=db.plan.filter(p=>filter==='all'||p.st===filter).sort((a,b)=>b.date.localeCompare(a.date));
+ $('planList').innerHTML=pl.length?pl.map(planCard).join(''):'<div class="card empty">এখানে কিছু নেই</div>';
+ const ti=db.money.filter(m=>m.kind==='in').reduce((s,m)=>s+ +m.amt,0),to=db.money.filter(m=>m.kind==='out').reduce((s,m)=>s+ +m.amt,0);
+ const mx=Math.max(ti,to,1);
+ $('moneySum').innerHTML=`<div class="row"><span class="grow">আয়</span><b class="num" style="color:var(--ok)">৳${bn(ti)}</b></div><div class="bar"><i style="width:${ti/mx*100}%;background:var(--ok)"></i></div>
+ <div class="row" style="margin-top:8px"><span class="grow">খরচ</span><b class="num" style="color:var(--bad)">৳${bn(to)}</b></div><div class="bar"><i style="width:${to/mx*100}%;background:var(--bad)"></i></div>
+ <div class="row" style="margin-top:10px"><b class="grow">লাভ</b><b class="num">৳${bn(ti-to)}</b></div>`;
+ const ml=[...db.money].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+ $('moneyList').innerHTML=ml.length?ml.map(m=>`<div class="card row"><div class="grow"><b>${esc(m.note||(m.kind==='in'?'আয়':'খরচ'))}</b><div class="mut">${esc(m.acc?accName(m.acc):'সাধারণ')} · <span class="num">${esc(m.date)}</span></div></div>
+ <b class="num" style="color:${m.kind==='in'?'var(--ok)':'var(--bad)'}">${m.kind==='in'?'+':'−'}৳${bn(m.amt)}</b><button class="sm ghost" data-a="delm" data-id="${m.id}">মুছুন</button></div>`).join(''):'<div class="card empty">এখনো কোনো হিসাব নেই</div>';
+}
+function go(s){document.querySelectorAll('section').forEach(e=>e.classList.toggle('on',e.id===s));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));if(location.hash.slice(1)!==s)history.replaceState(null,'','#'+s);scrollTo(0,0)}
+$('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.s)});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if($(h))go(h)});
+$('fAcc').addEventListener('submit',e=>{e.preventDefault();db.acc.push({id:nid(),type:$('aType').value,name:$('aName').value.trim(),fol:+$('aFol').value||0,topic:$('aTopic').value.trim(),link:$('aLink').value.trim()});e.target.reset();save();render();toast('অ্যাকাউন্ট যোগ হয়েছে')});
+$('fPlan').addEventListener('submit',e=>{e.preventDefault();if(!$('pAcc').value){toast('আগে অ্যাকাউন্ট যোগ করুন');return}db.plan.push({id:nid(),title:$('pTitle').value.trim(),acc:+$('pAcc').value,date:$('pDate').value||today(),st:'idea'});$('pTitle').value='';save();render();toast('প্ল্যানে যোগ হয়েছে')});
+$('fMoney').addEventListener('submit',e=>{e.preventDefault();db.money.push({id:nid(),kind:$('mKind').value,amt:+$('mAmt').value,acc:$('mAcc').value?+$('mAcc').value:'',note:$('mNote').value.trim(),date:today()});$('mAmt').value='';$('mNote').value='';save();render();toast('হিসাবে যোগ হয়েছে')});
+document.body.addEventListener('click',e=>{
+ const f=e.target.closest('[data-f]');if(f){filter=f.dataset.f;render();return}
+ const b=e.target.closest('[data-a]');if(!b)return;const id=+b.dataset.id,a=b.dataset.a;
+ const p=db.plan.find(x=>x.id===id);
+ if(a==='send'){p.st='wait';toast('অনুমতির জন্য পাঠানো হয়েছে')}
+ if(a==='ok'){p.st='ok';toast('অনুমতি দেওয়া হয়েছে')}
+ if(a==='no'){p.st='no';toast('বাতিল করা হয়েছে')}
+ if(a==='done'){p.st='done';toast('পোস্ট হয়েছে')}
+ if(a==='step'){p.steps=p.steps||{};const k=b.dataset.k;p.steps[k]=!p.steps[k];if(k==='u'&&p.steps.u)p.st='done'}
+ if(a==='delp')db.plan=db.plan.filter(x=>x.id!==id);
+ if(a==='delm')db.money=db.money.filter(x=>x.id!==id);
+ if(a==='dela'){if(b.dataset.sure){db.acc=db.acc.filter(x=>x.id!==id);db.plan=db.plan.filter(x=>x.acc!==id)}else{b.dataset.sure=1;b.textContent='নিশ্চিত? আবার চাপুন';return}}
+ if(a==='fol'||a==='topic'){const fm=document.querySelector(`.ed[data-id="${id}"]`),ac=db.acc.find(x=>x.id===id);fm.hidden=false;fm.dataset.k=a;const i=fm.querySelector('input');i.type=a==='fol'?'number':'text';i.value=a==='fol'?ac.fol:ac.topic;i.focus();return}
+ save();render();
+});
+document.body.addEventListener('submit',e=>{const sc=e.target.closest('.sc');if(sc){e.preventDefault();const p=db.plan.find(x=>x.id===+sc.dataset.id);p.script=sc.querySelector('textarea').value;p.steps=p.steps||{};if(p.script.trim())p.steps.s=true;save();render();toast('স্ক্রিপ্ট সেভ হয়েছে');return}
+ const fm=e.target.closest('.ed');if(!fm)return;e.preventDefault();const ac=db.acc.find(x=>x.id===+fm.dataset.id),v=fm.querySelector('input').value;if(fm.dataset.k==='fol')ac.fol=+v||0;else ac.topic=v.trim();save();render();toast('আপডেট হয়েছে')});
+$('bCopy').addEventListener('click',async()=>{const t=JSON.stringify(db);$('tBack').value=t;try{await navigator.clipboard.writeText(t);toast('কপি হয়েছে')}catch(e){$('tBack').select();toast('বক্স থেকে কপি করুন')}});
+$('bLoad').addEventListener('click',()=>{try{const d=JSON.parse($('tBack').value);if(!d.acc||!d.plan||!d.money)throw 0;db=d;save();render();toast('তথ্য লোড হয়েছে')}catch(e){toast('ব্যাকআপ ঠিক নেই')}});
+$('bClear').addEventListener('click',e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='নিশ্চিত? আবার চাপুন';return}db={sample:false,acc:[],plan:[],money:[]};save();render();b.dataset.sure='';b.textContent='সব মুছে নতুন শুরু';toast('নতুন করে শুরু')});
+$('pDate').value=today();
+render();
+if('serviceWorker' in navigator&&location.protocol==='https:'&&!location.hostname.endsWith('claude.ai')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+const h=location.hash.slice(1);if(h&&$(h))go(h);
+}
+</script>
+</body>
+</html>
