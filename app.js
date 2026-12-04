@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-const VERSION = '৪.০';
+const VERSION = '৫.০';
 const KEY = 'contentos_v1';          // never change: owner's data lives here
 const LOCKKEY = 'contentos_lockout';
 const $ = id => document.getElementById(id);
@@ -44,18 +44,11 @@ function newProject(o = {}) {
     setup: {}, runs: {}, gh: null};
   return {...base, ...o, yt: {...base.yt, ...(o.yt || {})}, fb: {...base.fb, ...(o.fb || {})}};
 }
-function untoldAtlas() {
-  return newProject({name: 'Untold Atlas', niche: 'ইতিহাস ও রহস্য ডকুমেন্টারি (ইংরেজি)', color: '#ff4f00', lang: 'English',
-    yt: {handle: '@untoldatlashistory-o2t', id: 'UCmpq7G8uPPwJKceiPcTGsjA', url: 'https://www.youtube.com/@untoldatlashistory-o2t'},
-    fb: {id: '1362465110292759', url: 'https://www.facebook.com/1362465110292759', name: 'Untold Atlas'},
-    agent: 'claude', repo: 'ahmadjobair777-hub/untold-atlas',
-    prompt: 'PROJECT_BRIEF.md পড়ো আর আজকের দৈনিক কাজ শুরু করো: চেকলিস্ট মেনে নতুন পর্ব বানাও, YouTube আর Facebook-এ আপলোড ও শিডিউল করো। আমার সাথে বাংলায় কথা বলো।',
-    target: 1, setup: {yt: 1, fb: 1, repo: 1, vidiq: 1, cmd: 1, first: 1}});
-}
-const emptySec = () => ({yt: '', gh: '', hook: '', fb: {}, ai: {}});
+const emptySec = () => ({yt: '', gh: '', hook: '', pexels: '', fb: {}, ai: {}});
+const verTap = {};
 const defaultAI = () => ({prov: 'gemini', models: {}, list: {}, base: '', task: 'analyze', proj: '', ctx: true, web: true, hist: []});
 function seed() {
-  return {v: 2, projects: [untoldAtlas()], services: [], plan: [], money: [],
+  return {v: 2, projects: [], services: [], plan: [], money: [],
     server: {url: '', health: '/healthz', hooks: [], last: null}, set: {lockMin: 5}, sec: emptySec(), ai: defaultAI()};
 }
 function migrate(d) {
@@ -78,7 +71,6 @@ function migrate(d) {
       yt: a.type === 'yt' ? {url: a.link || '', subs: +a.fol || 0} : {},
       fb: a.type === 'fb' ? {url: a.link || '', fol: +a.fol || 0, name: a.name} : {}}));
   }
-  if (!projects.some(p => /untold atlas/i.test(p.name))) projects.unshift(untoldAtlas());
   const plan = (d.plan || []).map(p => ({...p, proj: p.acc}));
   const money = (d.money || []).map(m => ({...m, proj: m.acc || ''}));
   return {v: 2, projects, services, plan, money, server: {url: '', health: '/healthz', hooks: [], last: null},
@@ -94,6 +86,7 @@ async function deriveKey(pin, salt) {
   const k = await crypto.subtle.importKey('raw', te.encode(pin), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256'}, k, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
 }
+const APP_URL = location.origin + location.pathname.replace(/[^/]*$/, '');
 const canCrypto = !!(window.crypto && crypto.subtle);
 
 /* ---------- storage ---------- */
@@ -250,6 +243,9 @@ const PROV = {
   deepseek: {name: 'DeepSeek', tag: 'টাকা লাগে', kind: 'oai', base: 'https://api.deepseek.com', model: 'deepseek-chat', keyUrl: 'https://platform.deepseek.com/api_keys'},
   openai: {name: 'ChatGPT (OpenAI)', tag: 'টাকা লাগে', kind: 'oai', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini', keyUrl: 'https://platform.openai.com/api-keys'},
   anthropic: {name: 'Claude (Anthropic)', tag: 'টাকা লাগে', kind: 'anthropic', model: 'claude-sonnet-5-5', keyUrl: 'https://console.anthropic.com/settings/keys'},
+  cerebras: {name: 'Cerebras (খুব দ্রুত)', tag: 'ফ্রি', kind: 'oai', base: 'https://api.cerebras.ai/v1', model: 'llama-3.3-70b', keyUrl: 'https://cloud.cerebras.ai/'},
+  mistral: {name: 'Mistral', tag: 'ফ্রি প্ল্যান আছে', kind: 'oai', base: 'https://api.mistral.ai/v1', model: 'mistral-small-latest', keyUrl: 'https://console.mistral.ai/api-keys'},
+  huggingface: {name: 'Hugging Face (হাজারো মডেল)', tag: 'অল্প ফ্রি', kind: 'oai', base: 'https://router.huggingface.co/v1', model: 'deepseek-ai/DeepSeek-V3-0324', keyUrl: 'https://huggingface.co/settings/tokens'},
   custom: {name: 'অন্য যেকোনো AI (OpenAI-এর মতো API)', tag: '', kind: 'oai', base: '', model: '', keyUrl: ''}
 };
 const WEBAI = [['ChatGPT', 'https://chatgpt.com/'], ['DeepSeek', 'https://chat.deepseek.com/'], ['Gemini', 'https://gemini.google.com/app'], ['Claude', 'https://claude.ai/new']];
@@ -352,7 +348,7 @@ function histCard(h) {
   ${ideas.length && h.proj ? `<h3>প্ল্যানে যোগ করুন</h3>${ideas.map((x, i) => `<div class="row" style="margin-bottom:4px"><span class="grow small">${esc(x)}</span><button class="sm ghost" data-a="aiToPlan" data-id="${h.id}" data-i="${i}">+ প্ল্যান</button></div>`).join('')}` : ''}
   </details>
   <div class="row" style="margin-top:8px"><button class="sm ghost" data-a="aiCopy" data-id="${h.id}">কপি</button>
-  ${h.task === 'appidea' ? `<button class="sm acc" data-a="aiApp" data-id="${h.id}">Claude দিয়ে অ্যাপে যোগ করাও</button>` : ''}
+  ${h.task === 'appidea' ? (db.set.dev ? `<button class="sm acc" data-a="aiApp" data-id="${h.id}">Claude দিয়ে অ্যাপে যোগ করাও</button>` : `<button class="sm acc" data-a="aiSuggest" data-id="${h.id}">ডেভেলপারকে পরামর্শ পাঠান</button>`) : ''}
   <button class="sm ghost" data-a="aiDel" data-id="${h.id}">মুছুন</button></div></div>`;
 }
 function renderAI() {
@@ -377,7 +373,105 @@ function renderAI() {
    <div class="row">${WEBAI.map(([n], i) => `<button type="button" class="sm ghost" data-a="aiWeb" data-i="${i}">${n}</button>`).join('')}</div>
   </form><div id="aiBusy" class="note hide">AI ভাবছে… (১০–৬০ সেকেন্ড)</div></div>
   <h2 style="margin-top:16px"><span class="grow">আগের উত্তর</span>${db.ai.hist.length ? `<span class="mut small">${bn(db.ai.hist.length)}টা</span>` : ''}</h2>
-  ${db.ai.hist.length ? db.ai.hist.map(histCard).join('') : '<div class="card empty">এখনো কিছু নেই</div>'}`;
+  ${db.ai.hist.length ? db.ai.hist.map(histCard).join('') : '<div class="card empty">এখনো কিছু নেই</div>'}
+  ${renderTools()}`;
+}
+
+
+/* ---------- product: license, templates, onboarding, what's new, toolbox ---------- */
+const LIC_PUB = {kty: 'EC', crv: 'P-256', x: 'EbzV6DWN9QldWxhck3WEnQlDbcxjmlbsjwT2gnuwSZU', y: 't6g6uN9JHgIlyVRGwkv6uoDhKlhWmZhcIHjfNPjeseA'};
+const FREE_CH = 2;
+const SUPPORT_URL = 'https://github.com/ahmadjobair777-hub/content-os/issues';
+let lic = null;   // verified license payload or null
+const b64uDec = s => ub64(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+async function verifyLic(str) {
+  try {
+    const [v, pl, sg] = String(str || '').trim().split('.');
+    if (v !== 'COS1' || !pl || !sg) return null;
+    const k = await crypto.subtle.importKey('jwk', LIC_PUB, {name: 'ECDSA', namedCurve: 'P-256'}, false, ['verify']);
+    if (!await crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, k, b64uDec(sg), te.encode(pl))) return null;
+    const d = JSON.parse(td.decode(b64uDec(pl)));
+    if (d.e && d.e < today()) return {...d, expired: true};
+    return d;
+  } catch (e) { return null; }
+}
+const isPro = () => !!(lic && !lic.expired);
+const canAddChannel = () => isPro() || db.projects.length < FREE_CH;
+const GENERIC_PROMPT = 'PROJECT_BRIEF.md পড়ো আর আজকের দৈনিক কাজ শুরু করো: চেকলিস্ট মেনে নতুন ভিডিও বানাও, YouTube আর Facebook-এ আপলোড ও শিডিউল করো। আমার সাথে বাংলায় কথা বলো।';
+const TPL = {
+  doc: {n: 'ইতিহাস / রহস্য ডকুমেন্টারি', niche: 'ইতিহাস ও রহস্য ডকুমেন্টারি', lang: 'English'},
+  kids: {n: 'বাচ্চাদের কার্টুন গল্প', niche: 'বাচ্চাদের কার্টুন গল্প', lang: 'বাংলা'},
+  facts: {n: 'মজার তথ্য / Shorts', niche: 'মজার তথ্য ও Shorts', lang: 'English'},
+  tech: {n: 'টেক টিপস ও রিভিউ', niche: 'টেক টিপস ও রিভিউ', lang: 'বাংলা'},
+  islamic: {n: 'ইসলামিক', niche: 'ইসলামিক শিক্ষা ও গল্প', lang: 'বাংলা'},
+  cook: {n: 'রান্না', niche: 'রান্নার রেসিপি', lang: 'বাংলা'},
+  news: {n: 'খবর ও বিশ্লেষণ', niche: 'খবর ও বিশ্লেষণ', lang: 'বাংলা'},
+  money: {n: 'আয়, ব্যবসা ও ফাইন্যান্স', niche: 'অনলাইন আয়, ব্যবসা ও ফাইন্যান্স', lang: 'বাংলা'},
+  vlog: {n: 'ভ্লগ / লাইফস্টাইল', niche: 'ভ্লগ ও লাইফস্টাইল', lang: 'বাংলা'},
+  custom: {n: 'নিজে লিখব', niche: '', lang: ''}
+};
+const CHANGES = [
+  {v: '৫.০', items: ['যে কেউ নিজের চ্যানেল আর লগইন দিয়ে চালাতে পারবে — প্রথমবার খুললে সহজ সেটআপ', 'চ্যানেলের ধরন বেছে নিলে টপিক আর কমান্ড নিজে বসে যায়', 'টুলবক্স: ফ্রি ছবি/ভিডিও খোঁজা, প্রতিযোগী চ্যানেল খোঁজা, ২০+ দরকারি ফ্রি টুল', 'আরও AI: Cerebras, Mistral, Hugging Face', 'লাইসেন্স (Pro) সিস্টেম, শর্তাবলি পাতা', 'প্রতিটা আপডেটে "নতুন কী এলো" দেখাবে']},
+  {v: '৪.০', items: ['AI সহকারী: Gemini, DeepSeek, ChatGPT, Claude আর আরও', 'Facebook পোস্ট মনিটরিং', 'নিরাপত্তা স্কোর']}
+];
+const TOOLS = [
+  ['🎬 ভিডিও বানানো ও এডিট', [['CapCut', 'https://www.capcut.com/'], ['Canva', 'https://www.canva.com/'], ['Clipchamp', 'https://clipchamp.com/']]],
+  ['🖼️ থাম্বনেইল ও ছবি', [['Canva', 'https://www.canva.com/'], ['Ideogram', 'https://ideogram.ai/'], ['Leonardo', 'https://leonardo.ai/'], ['remove.bg', 'https://www.remove.bg/']]],
+  ['🎙️ ভয়েস ও মিউজিক', [['ElevenLabs', 'https://elevenlabs.io/'], ['TTSMaker', 'https://ttsmaker.com/'], ['YouTube অডিও লাইব্রেরি', 'https://studio.youtube.com/'], ['Pixabay Music', 'https://pixabay.com/music/']]],
+  ['📦 ফ্রি স্টক ছবি/ভিডিও', [['Pexels', 'https://www.pexels.com/'], ['Pixabay', 'https://pixabay.com/'], ['Wikimedia Commons', 'https://commons.wikimedia.org/']]],
+  ['🔎 রিসার্চ', [['Google Trends', 'https://trends.google.com/trends/'], ['Perplexity', 'https://www.perplexity.ai/'], ['NotebookLM', 'https://notebooklm.google.com/'], ['Google AI Studio', 'https://aistudio.google.com/']]],
+  ['📊 চ্যানেল ও পেজ', [['YouTube Studio', 'https://studio.youtube.com/'], ['Meta Business Suite', 'https://business.facebook.com/'], ['vidIQ', 'https://vidiq.com/'], ['TubeBuddy', 'https://www.tubebuddy.com/']]],
+  ['⚙️ অটোমেশন ও শিডিউল', [['n8n', 'https://n8n.io/'], ['Make', 'https://www.make.com/'], ['Metricool', 'https://metricool.com/'], ['Buffer', 'https://buffer.com/']]]
+];
+function tplPrompt() { return GENERIC_PROMPT; }
+function showChanges() {
+  const c = CHANGES[0];
+  openDlg('নতুন কী এলো — ভার্সন ' + c.v, `<ul>${c.items.map(i => `<li style="margin:6px 0">${esc(i)}</li>`).join('')}</ul>
+   ${CHANGES.slice(1).map(x => `<details><summary>ভার্সন ${x.v}</summary><ul>${x.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></details>`).join('')}
+   <button class="acc big" data-a="dlgClose" style="width:100%;margin-top:10px">ঠিক আছে</button>`);
+}
+function onboard(step = 1) {
+  const dots = [1, 2, 3].map(i => `<i class="${i <= step ? 'done' : ''}"></i>`).join('');
+  const head = `<div class="dots" style="justify-content:center;margin-bottom:12px">${dots}</div>`;
+  if (step === 1) openDlg('Content OS-এ স্বাগতম 👋', head + `<p>সব YouTube চ্যানেল, Facebook পেজ, অটোমেশন আর AI — এক অ্যাপে।</p>
+   <ul><li>প্রতিদিন এক চাপে প্রতিটা চ্যানেলের কাজ শুরু</li><li>সাবস্ক্রাইবার, ভিউ, নতুন ভিডিও এক জায়গায়</li><li>AI দিয়ে আইডিয়া, স্ক্রিপ্ট, রিসার্চ</li><li>আয়-খরচের হিসাব</li><li>সব তথ্য শুধু আপনার ফোনে, PIN দিয়ে তালাবদ্ধ</li></ul>
+   <button class="acc big" style="width:100%" data-a="onb" data-s="2">শুরু করি →</button>`);
+  if (step === 2) openDlg('নিরাপত্তা (১/২)', head + `<p>একটা PIN দিন। অ্যাপ খুলতে লাগবে, আর আপনার তথ্য ও চাবি তালাবদ্ধ থাকবে।</p>
+   <form data-form="onbPin"><input name="pin" type="password" inputmode="numeric" maxlength="8" placeholder="৪–৮ সংখ্যার PIN" autocomplete="new-password">
+   <p class="mut small">PIN কাগজে লিখে রাখুন। ভুলে গেলে তথ্য ফেরত আনা যায় না।</p>
+   <button class="acc big">PIN চালু করে এগোই →</button></form><button class="ghost" style="width:100%;margin-top:8px" data-a="onb" data-s="3">এখন না, পরে</button>`);
+  if (step === 3) openDlg('প্রথম চ্যানেল (২/২)', head + `<form data-form="onbCh">
+   <label>চ্যানেলের নাম<input name="name" required maxlength="60" placeholder="যেমন My Story Channel"></label>
+   <label>কী ধরনের চ্যানেল<select name="tpl">${Object.entries(TPL).map(([k, t]) => `<option value="${k}">${t.n}</option>`).join('')}</select></label>
+   <div class="two"><input name="yt" maxlength="60" placeholder="YouTube @handle (ঐচ্ছিক)"><input name="fb" maxlength="200" placeholder="Facebook পেজের লিংক (ঐচ্ছিক)"></div>
+   <button class="acc big">চ্যানেল যোগ করে শেষ করি ✓</button></form>
+   <button class="ghost" style="width:100%;margin-top:8px" data-a="onbSkip">পরে যোগ করব</button>`);
+}
+function renderTools() {
+  const yt = !!db.sec.yt, px = !!db.sec.pexels;
+  return `<h2 style="margin-top:18px">🧰 টুলবক্স</h2>
+  <div class="card"><b>🔎 প্রতিযোগী / অন্য চ্যানেল খুঁজুন</b>
+   <form data-form="ytSearch" style="margin-top:6px"><div class="two"><input name="q" required maxlength="100" placeholder="বিষয় লিখুন, যেমন ancient history"><button class="acc" ${yt ? '' : 'disabled'}>খুঁজুন</button></div></form>
+   ${yt ? '' : '<p class="mut small">"আরো → সংযোগ"-এ YouTube চাবি বসালে চালু হবে (ফ্রি)।</p>'}<div id="ytRes"></div></div>
+  <div class="card"><b>📦 ফ্রি স্টক ছবি ও ভিডিও (Pexels)</b>
+   <form data-form="pxSearch" style="margin-top:6px"><div class="two"><input name="q" required maxlength="100" placeholder="যেমন pyramid, ocean"><select name="t"><option value="photos">ছবি</option><option value="videos">ভিডিও</option></select></div><button class="acc" ${px ? '' : 'disabled'}>খুঁজুন</button></form>
+   ${px ? '' : `<p class="mut small">ফ্রি চাবি: <a href="https://www.pexels.com/api/" target="_blank" rel="noopener noreferrer">pexels.com/api</a> → লগইন → Your API Key → কপি করে "আরো → সংযোগ"-এ বসান।</p>`}<div id="pxRes"></div></div>
+  ${TOOLS.map(([h, l]) => `<div class="card"><b>${h}</b><div class="row" style="margin-top:8px">${l.map(([n, u]) => `<a class="btn sm ghost" href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>`).join('')}</div></div>`).join('')}
+  <p class="mut small">এই টুলগুলোর ফ্রি প্ল্যান আছে। Content OS এদের কারো সাথে যুক্ত বা অনুমোদিত নয়।</p>`;
+}
+async function ytSearch(q) {
+  const key = db.sec.yt, base = 'https://www.googleapis.com/youtube/v3/';
+  const s = await getJSON(`${base}search?part=snippet&type=channel&maxResults=10&q=${encodeURIComponent(q)}&key=${encodeURIComponent(key)}`);
+  const ids = (s.items || []).map(i => i.snippet.channelId || i.id.channelId).filter(Boolean).join(',');
+  if (!ids) return [];
+  const c = await getJSON(`${base}channels?part=snippet,statistics&id=${ids}&key=${encodeURIComponent(key)}`);
+  return (c.items || []).map(x => ({id: x.id, t: x.snippet.title, th: (x.snippet.thumbnails.default || {}).url || '', subs: +x.statistics.subscriberCount || 0, views: +x.statistics.viewCount || 0, vids: +x.statistics.videoCount || 0}))
+    .sort((a, b) => b.subs - a.subs);
+}
+async function pxSearch(q, t) {
+  const url = t === 'videos' ? `https://api.pexels.com/videos/search?per_page=12&query=${encodeURIComponent(q)}` : `https://api.pexels.com/v1/search?per_page=12&query=${encodeURIComponent(q)}`;
+  const j = await getJSON(url, {headers: {Authorization: db.sec.pexels}});
+  return t === 'videos' ? (j.videos || []).map(v => ({u: v.url, img: v.image, by: (v.user || {}).name || ''})) : (j.photos || []).map(p => ({u: p.url, img: (p.src || {}).medium, by: p.photographer || ''}));
 }
 
 /* ---------- views ---------- */
@@ -530,10 +624,11 @@ function renderMore() {
    <p class="mut small">চাবিগুলো শুধু এই ফোনে, এনক্রিপ্ট করে থাকে। GitHub বা কোথাও যায় না।${hasPin ? '' : ' আগে উপরে PIN চালু করুন।'}</p>
    ${keyRow('yt', 'YouTube Data API key — সব চ্যানেলের সাবস্ক্রাইবার, ভিউ, নতুন ভিডিও', 'AIza…')}
    ${keyRow('gh', 'GitHub টোকেন (শুধু পড়ার) — এজেন্ট আজ কী কাজ করল', 'github_pat_…')}
+   ${keyRow('pexels', 'Pexels চাবি — ফ্রি স্টক ছবি/ভিডিও খোঁজা (AI → টুলবক্স)', 'ঐচ্ছিক')}
    <details><summary>কীভাবে বানাবেন (ধাপে ধাপে)</summary>
     <b>YouTube চাবি</b><ol class="steps"><li><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">এই লিংক</a> খুলুন → Gmail দিয়ে লগইন → প্রজেক্ট বানাতে বললে নাম দিন <code>content-os</code>।</li>
      <li><b>Enable</b> চাপুন।</li><li>বাঁদিকের মেনু → <b>Credentials</b> → <b>Create credentials</b> → <b>API key</b>।</li>
-     <li>চাবিটা চাপুন → <b>Application restrictions</b>: <b>Websites</b> → যোগ করুন <code>https://ahmadjobair777-hub.github.io/*</code></li>
+     <li>চাবিটা চাপুন → <b>Application restrictions</b>: <b>Websites</b> → যোগ করুন <code>${esc(location.origin)}/*</code></li>
      <li><b>API restrictions</b>: <b>Restrict key</b> → YouTube Data API v3 → <b>Save</b>।</li><li>চাবি কপি করে উপরের ঘরে বসান। ফ্রি — দিনে ১০,০০০ ইউনিট, আমাদের লাগে খুব কম।</li></ol>
     <b>GitHub টোকেন</b><ol class="steps"><li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">এই লিংক</a> খুলুন।</li>
      <li>নাম: <code>content-os</code>, Expiration: ১ বছর।</li><li>Repository access: <b>Only select repositories</b> → সব চ্যানেলের রিপো বেছে নিন।</li>
@@ -557,12 +652,23 @@ function renderMore() {
   </div>
   <div class="card"><b>📦 APK ও আপডেট</b>
    <p class="mut small">এখন ফোনে যে অ্যাপ বসানো আছে সেটা Chrome-এর বানানো আসল Android অ্যাপ। নতুন কিছু যোগ হলে অ্যাপ খোলার সময় ইন্টারনেট থাকলে নিজেই আপডেট নেয়। APK বানালেও ভেতরে এই একই ওয়েবসাইট চলবে, তাই সেটাও নিজে আপডেট হবে — নতুন APK লাগবে শুধু নাম বা আইকন বদলালে।</p>
-   <p class="mut small">ফ্রি APK চাইলে: <a href="https://www.pwabuilder.com/" target="_blank" rel="noopener noreferrer">pwabuilder.com</a> → ঠিকানা দিন <code>https://ahmadjobair777-hub.github.io/content-os/</code> → Package for stores → Android → Download।</p>
+   <p class="mut small">ফ্রি APK চাইলে: <a href="https://www.pwabuilder.com/" target="_blank" rel="noopener noreferrer">pwabuilder.com</a> → ঠিকানা দিন <code>${esc(APP_URL)}</code> → Package for stores → Android → Download।</p>
    <div class="row"><span class="grow mut small">ভার্সন ${VERSION}</span><button class="sm ghost" data-a="update">আপডেট চেক</button></div>
+  </div>
+  <div class="card"><div class="row"><b class="grow">⭐ লাইসেন্স</b><span class="pill ${isPro() ? 'done' : ''}">${isPro() ? 'Pro' : lic && lic.expired ? 'মেয়াদ শেষ' : 'ফ্রি'}</span></div>
+   ${isPro() ? `<p class="mut small">নাম: ${esc(lic.n)} · ${lic.e ? 'মেয়াদ: ' + esc(lic.e) : 'আজীবন'} — যত খুশি চ্যানেল।</p><button class="sm ghost" data-a="licRemove">লাইসেন্স সরান</button>`
+   : `<p class="mut small">ফ্রি ভার্সনে ${bn(FREE_CH)}টা চ্যানেল। বেশি চ্যানেলের জন্য Pro লাইসেন্স চাবি বসান।</p>
+   <form data-form="lic"><div class="two"><input name="k" maxlength="600" placeholder="COS1.…" autocomplete="off"><button class="acc">চালু করুন</button></div></form>`}
+  </div>
+  <div class="card"><b>ℹ️ অ্যাপ সম্পর্কে</b>
+   <p class="mut small">Content OS — সব চ্যানেল, পেজ, অটোমেশন আর AI এক জায়গায়। প্রত্যেক ব্যবহারকারীর তথ্য শুধু তার নিজের ফোনে থাকে।</p>
+   <div class="row"><button class="sm ghost" data-a="verTap">ভার্সন ${VERSION}${db.set.dev ? ' · ডেভেলপার' : ''}</button><button class="sm ghost" data-a="changes">নতুন কী এলো</button>
+   <a class="btn sm ghost" href="privacy.html" target="_blank" rel="noopener">গোপনীয়তা নীতি</a><a class="btn sm ghost" href="terms.html" target="_blank" rel="noopener">শর্তাবলি</a>
+   <a class="btn sm ghost" href="${SUPPORT_URL}" target="_blank" rel="noopener noreferrer">সাহায্য / যোগাযোগ</a></div>
   </div>
   <div class="card"><b>🏪 Play Store প্রস্তুতি</b>
    <p class="mut small">অ্যাপটা Play Store-এ দেওয়ার মতো করে বানানো। বাকি ধাপ:</p>
-   <div class="small">✅ অ্যাপের নাম, আইকন, manifest</div><div class="small">✅ গোপনীয়তা নীতি (Privacy Policy): <a href="privacy.html" target="_blank" rel="noopener">privacy.html</a></div>
+   <div class="small">✅ অ্যাপের নাম, আইকন, manifest</div><div class="small">✅ গোপনীয়তা নীতি ও শর্তাবলি (Privacy Policy, Terms)</div><div class="small">✅ প্রত্যেক ব্যবহারকারী নিজের লগইন/চাবি দিয়ে চালায়; আপনার আপডেট সবার কাছে নিজে পৌঁছায়</div><div class="small">✅ লাইসেন্স (Pro) সিস্টেম — বিক্রির জন্য</div>
    <div class="small">✅ APK/AAB বানানোর উপায়: pwabuilder.com (ফ্রি)</div>
    <div class="small">⏳ ঠিকানার বার লুকানো (Digital Asset Links) — APK বানানোর সময় Claude করে দেবে, ফ্রি</div>
    <div class="small">💲 Google Play ডেভেলপার অ্যাকাউন্ট — একবার ২৫ ডলার। এটাই একমাত্র খরচ; তাই এখন নয়, পরে।</div>
@@ -577,7 +683,8 @@ function projForm(p) {
   const isNew = !p; p = p || newProject({color: COLORS[db.projects.length % COLORS.length]});
   const fbTok = !!db.sec.fb[p.id];
   openDlg(isNew ? 'নতুন চ্যানেল' : p.name + ' — এডিট', `<form data-form="proj" data-id="${p.id}" data-new="${isNew ? 1 : ''}">
-  <label>নাম<input name="name" required maxlength="60" value="${esc(p.name)}" placeholder="যেমন Untold Atlas"></label>
+  <label>নাম<input name="name" required maxlength="60" value="${esc(p.name)}" placeholder="যেমন My Story Channel"></label>
+  ${isNew ? `<label>কী ধরনের চ্যানেল (টপিক আর কমান্ড নিজে বসবে)<select name="tpl">${Object.entries(TPL).map(([k, t]) => `<option value="${k}">${t.n}</option>`).join('')}</select></label>` : ''}
   <div class="two"><label>টপিক / নিশ<input name="niche" maxlength="80" value="${esc(p.niche)}" placeholder="যেমন ইতিহাস ডকুমেন্টারি"></label><label>ভাষা<input name="lang" maxlength="30" value="${esc(p.lang)}" placeholder="English / বাংলা"></label></div>
   <label>রং<select name="color">${COLORS.map((c, i) => `<option value="${c}" ${p.color === c ? 'selected' : ''} style="color:${c}">● ${CNAME[i]}</option>`).join('')}</select></label>
   <fieldset><legend>YouTube</legend>
@@ -590,7 +697,7 @@ function projForm(p) {
   <fieldset><legend>অটোমেশন</legend>
    <label>এজেন্ট<select name="agent">${Object.entries(AGENTS).map(([k, a]) => `<option value="${k}" ${p.agent === k ? 'selected' : ''}>${a.name}</option>`).join('')}</select></label>
    <label>এজেন্টের লিংক (Claude ছাড়া অন্যদের জন্য, ঐচ্ছিক)<input name="agentUrl" maxlength="300" value="${esc(p.agentUrl)}" placeholder="https://…"></label>
-   <label>GitHub রিপো (owner/name)<input name="repo" maxlength="100" value="${esc(p.repo)}" placeholder="ahmadjobair777-hub/নতুন-চ্যানেল"></label>
+   <label>GitHub রিপো (owner/name)<input name="repo" maxlength="100" value="${esc(p.repo)}" placeholder="username/channel-repo"></label>
    <label>দৈনিক কমান্ড (প্রতিদিন এজেন্টকে যা বলবেন)<textarea name="prompt" maxlength="4000" placeholder="PROJECT_BRIEF.md পড়ো আর আজকের কাজ শুরু করো…">${esc(p.prompt)}</textarea></label>
    <div class="two"><label>দিনে কয়টা ভিডিও<input name="target" type="number" min="0" max="20" value="${+p.target || 1}"></label><label>আপলোডের সময়<input name="times" maxlength="60" value="${esc(p.times)}" placeholder="যেমন সন্ধ্যা ৭টা"></label></div></fieldset>
   <label>নোট<textarea name="note" maxlength="2000" style="min-height:70px">${esc(p.note)}</textarea></label>
@@ -603,7 +710,7 @@ function setupCommand(p) {
 YouTube: ${p.yt.handle || p.yt.id || '(এখনো বানানো হয়নি)'} · Facebook পেজ: ${p.fb.id || p.fb.url || '(এখনো বানানো হয়নি)'}
 GitHub রিপো: ${p.repo || '(নতুন private রিপো বানাও)'}
 
-ahmadjobair777-hub/untold-atlas রিপোর মতো একই সিস্টেম বানাও: PROJECT_BRIEF.md (দৈনিক চেকলিস্ট সহ), CLAUDE.md, yt-* skills, branding/voice.md, পর্বের ফোল্ডার কাঠামো আর ভিডিও বানানোর pipeline। vidIQ দিয়ে শুধু এই চ্যানেলের YouTube আর Facebook পেজে আপলোড/শিডিউল হবে — অন্য কোনো চ্যানেলে কখনো না।
+একটা পুরো দৈনিক ভিডিও অটোমেশন সিস্টেম বানাও: private GitHub রিপো, তাতে PROJECT_BRIEF.md (চ্যানেলের নিয়ম, দৈনিক চেকলিস্ট, শেখা পাঠ), CLAUDE.md, ব্র্যান্ডের ভয়েস, পর্বের ফোল্ডার কাঠামো, আর স্ক্রিপ্ট → ভয়েস → ছবি/ভিডিও → থাম্বনেইল → টাইটেল/SEO → আপলোডের pipeline — যতটা সম্ভব ফ্রি টুল দিয়ে। আপলোড/শিডিউল হবে শুধু এই চ্যানেলের YouTube আর Facebook পেজে (যেমন vidIQ বা অফিশিয়াল API দিয়ে) — অন্য কোনো চ্যানেলে কখনো না।
 প্রতিদিন আমি শুধু একটা কমান্ড দেব আর অনুমতি দেব — সেই দৈনিক কমান্ডটাও লিখে দাও (আমি Content OS অ্যাপে বসাব)।
 লগইন, পাসওয়ার্ড বা অনুমতি যা আমাকে করতে হবে, বাংলায় এক এক ধাপ করে বলো। পাসওয়ার্ড চ্যাটে চাইবে না। আমার সাথে বাংলায় কথা বলো।`;
 }
@@ -613,7 +720,7 @@ async function act(a, el) {
   const id = el.dataset.id, p = id ? proj(id) : null;
   switch (a) {
     case 'dlgClose': $('dlg').close(); return;
-    case 'projNew': projForm(null); return;
+    case 'projNew': if (!canAddChannel()) { toast(`ফ্রি ভার্সনে ${bn(FREE_CH)}টা চ্যানেল — বেশির জন্য Pro লাইসেন্স লাগবে`, 4000); go('more'); return; } projForm(null); return;
     case 'projEdit': projForm(p); return;
     case 'projRefresh': el.disabled = true; await refreshProject(p); save(); render(); return;
     case 'projDel':
@@ -648,6 +755,12 @@ async function act(a, el) {
       return;
     }
     case 'lockNow': lockNow(); return;
+    case 'onb': onboard(+el.dataset.s); return;
+    case 'onbSkip': db.set.onb = 1; $('dlg').close(); break;
+    case 'changes': showChanges(); return;
+    case 'verTap': { verTap.n = (verTap.n || 0) + 1; if (verTap.n >= 7) { verTap.n = 0; db.set.dev = !db.set.dev; toast(db.set.dev ? 'ডেভেলপার মোড চালু' : 'ডেভেলপার মোড বন্ধ'); break; } if (verTap.n >= 4) toast(`আরো ${bn(7 - verTap.n)} বার`); return; }
+    case 'licRemove': if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'নিশ্চিত? আবার চাপুন'; return; } db.set.lic = ''; lic = null; break;
+    case 'aiSuggest': { const h = db.ai.hist.find(x => x.id == id); toast(await copy(h.a) ? 'পরামর্শ কপি হয়েছে — খোলা পাতায় পেস্ট করুন' : 'কপি হয়নি', 3500); window.open(SUPPORT_URL, '_blank', 'noopener'); return; }
     case 'panic':
       if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'নিশ্চিত? সব API চাবি/টোকেন মুছে যাবে — আবার চাপুন'; return; }
       db.sec = emptySec(); toast('সব চাবি মুছে ফেলা হয়েছে। দরকার হলে নতুন চাবি বানিয়ে বসান।', 4000); break;
@@ -736,6 +849,7 @@ async function onForm(f) {
       if (g('ytsubs') !== '') p.yt.subs = +g('ytsubs') || 0;
       p.fb.id = g('fbid'); p.fb.url = fu; if (g('fbfol') !== '') p.fb.fol = +g('fbfol') || 0;
       const tok = g('fbtok'); if (tok && cKey) db.sec.fb[p.id] = tok;
+      const tp = TPL[g('tpl')]; if (isNew && tp) { p.niche ||= tp.niche; p.lang ||= tp.lang; p.prompt ||= tplPrompt(); }
       if (p.prompt) p.setup.cmd = 1;
       if (isNew) db.projects.push(p);
       $('dlg').close(); toast(isNew ? 'চ্যানেল যোগ হয়েছে' : 'সেভ হয়েছে'); break;
@@ -753,6 +867,39 @@ async function onForm(f) {
         db.ai.hist = db.ai.hist.slice(0, 30); toast('উত্তর এসেছে ✓');
       } catch (e) { if (db) { btn.disabled = false; $('aiBusy').classList.add('hide'); } toast('AI সমস্যা: ' + e.message, 5000); return; }
       break;
+    }
+    case 'onbPin': {
+      const pin = g('pin'); if (!/^\d{4,8}$/.test(pin)) { toast('PIN হবে ৪ থেকে ৮টা সংখ্যা'); return; }
+      cSalt = crypto.getRandomValues(new Uint8Array(16)); cKey = await deriveKey(pin, cSalt); save(); toast('PIN চালু হয়েছে 🔒'); onboard(3); return;
+    }
+    case 'onbCh': {
+      const tp = TPL[g('tpl')] || TPL.custom, h = g('yt'), fb = g('fb');
+      if (fb && !safeUrl(fb)) { toast('Facebook লিংক ঠিক নেই'); return; }
+      db.projects.push(newProject({name: g('name'), niche: tp.niche, lang: tp.lang, prompt: tplPrompt(), setup: {cmd: 1},
+        yt: {handle: h && !h.startsWith('@') ? '@' + h : h}, fb: {url: fb}}));
+      db.set.onb = 1; db.set.seenV = VERSION; $('dlg').close(); toast('সব তৈরি! এবার "আজ শুরু করো" চাপুন 🎉', 3500); go('home'); break;
+    }
+    case 'lic': {
+      const d = await verifyLic(g('k'));
+      if (!d) { toast('লাইসেন্স চাবি ঠিক নেই'); return; }
+      if (d.expired) { toast('এই লাইসেন্সের মেয়াদ শেষ'); return; }
+      db.set.lic = g('k'); lic = d; toast('Pro চালু হয়েছে ⭐ ধন্যবাদ!', 3000); break;
+    }
+    case 'ytSearch': {
+      const out = $('ytRes'); out.innerHTML = '<p class="mut small">খোঁজা হচ্ছে…</p>';
+      try {
+        const r = await ytSearch(g('q'));
+        out.innerHTML = r.length ? r.map(c => `<a class="vid" style="grid-template-columns:44px minmax(0,1fr);margin-top:8px" href="https://www.youtube.com/channel/${encodeURIComponent(c.id)}" target="_blank" rel="noopener noreferrer"><img src="${esc(c.th)}" alt="" style="width:44px;height:44px;border-radius:50%" referrerpolicy="no-referrer"><div><b>${esc(c.t)}</b><div class="mut small">${bnc(c.subs)} সাবস্ক্রাইবার · ${bnc(c.views)} ভিউ · ${bn(c.vids)} ভিডিও</div></div></a>`).join('') : '<p class="mut small">কিছু পাওয়া যায়নি</p>';
+      } catch (e) { out.innerHTML = `<p class="mut small">সমস্যা: ${esc(e.message)}</p>`; }
+      return;
+    }
+    case 'pxSearch': {
+      const out = $('pxRes'); out.innerHTML = '<p class="mut small">খোঁজা হচ্ছে…</p>';
+      try {
+        const r = await pxSearch(g('q'), g('t'));
+        out.innerHTML = r.length ? `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px">${r.map(x => safeUrl(x.u) ? `<a href="${esc(safeUrl(x.u))}" target="_blank" rel="noopener noreferrer"><img src="${esc(x.img)}" alt="${esc(x.by)}" loading="lazy" referrerpolicy="no-referrer" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px"></a>` : '').join('')}</div><p class="mut small">ছবি চাপলে Pexels-এ খুলবে, সেখান থেকে ফ্রি ডাউনলোড করুন।</p>` : '<p class="mut small">কিছু পাওয়া যায়নি</p>';
+      } catch (e) { out.innerHTML = `<p class="mut small">সমস্যা: ${esc(e.message)}</p>`; }
+      return;
     }
     case 'script': { const x = db.plan.find(q => q.id == f.dataset.id); x.script = f.querySelector('textarea').value; x.steps = x.steps || {}; if (x.script.trim()) x.steps.s = true; toast('স্ক্রিপ্ট সেভ হয়েছে'); break; }
     case 'plan': if (!g('proj')) { toast('আগে চ্যানেল যোগ করুন'); return; }
@@ -816,8 +963,11 @@ function bind() {
     } catch (err) { toast('ব্যাকআপ ফাইল ঠিক নেই'); }
   });
 }
-function start() {
+async function start() {
+  lic = db.set.lic ? await verifyLic(db.set.lic) : null;
   bind(); render(); go(location.hash.slice(1) || 'home');
+  if (!db.set.onb && !db.projects.length) onboard(1);
+  else if (db.set.seenV !== VERSION) { db.set.onb = 1; db.set.seenV = VERSION; save(); showChanges(); }
   const stale = db.projects.some(p => Date.now() - Math.max(p.yt.upd || 0, (p.gh || {}).upd || 0) > 3 * 3600e3);
   if ((db.sec.yt || db.sec.gh) && stale && navigator.onLine) refreshAll(true);
 }
